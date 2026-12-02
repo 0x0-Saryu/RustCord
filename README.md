@@ -59,7 +59,7 @@ page and run it. Windows 10 (1903 or newer) or Windows 11; no administrator righ
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/themes.png" alt="A Nitro gradient theme"><br><sub><b>Nitro gradient themes</b>, synced from your account</sub></td>
+    <td width="50%"><img src="docs/screenshots/themes.png" alt="The same chat in four Nitro colour themes"><br><sub><b>Every Nitro colour theme</b>: Chroma Glow, Neon Nights, Hexagon, Sunset and more</sub></td>
     <td width="50%"><img src="docs/screenshots/process-viewer.png" alt="The Process Viewer"><br><sub><b>Process Viewer:</b> see exactly what RustCord uses</sub></td>
   </tr>
   <tr>
