@@ -98,6 +98,8 @@ fn script(challenge: &Challenge, capability: &str) -> String {
 
 impl CaptchaView {
     pub fn open(parent: &impl HasWindowHandle, challenge: &Challenge, rect: egui::Rect, pixels_per_point: f32) -> Result<Self, String> {
+        #[cfg(target_os = "linux")]
+        crate::linux::web_pages_available()?;
         let (send, answers) = sync_channel(1);
         let capability: String = (0..32).map(|_| format!("{:02x}", rand::random::<u8>())).collect::<String>() + ":";
         let prefix = capability.clone();

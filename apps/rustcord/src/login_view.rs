@@ -60,6 +60,8 @@ impl LoginView {
     /// `background` shows until the page draws (no white flash). Anything the
     /// page sends wakes `ctx`, so a login is picked up at once.
     pub fn open(parent: &impl HasWindowHandle, ctx: &egui::Context, rect: egui::Rect, pixels_per_point: f32, background: egui::Color32) -> Result<Self, String> {
+        #[cfg(target_os = "linux")]
+        crate::linux::web_pages_available()?;
         let (send, tokens) = sync_channel(1);
         let (send_note, notes) = sync_channel(16);
         let (send_link, links) = sync_channel(8);

@@ -31,6 +31,8 @@ mod shortcodes;
 mod spellcheck;
 mod highlight;
 mod hotkey;
+#[cfg(target_os = "linux")]
+mod linux;
 mod markdown;
 mod media_copy;
 mod store;
@@ -62,6 +64,8 @@ fn app_icon() -> egui::IconData {
 }
 
 fn main() -> eframe::Result<()> {
+    #[cfg(target_os = "linux")]
+    linux::prefer_x11();
     // The uninstaller's "delete my saved login": end every saved session at
     // Discord and forget it, with no window.
     if std::env::args().any(|a| a == "--logout-all") {
@@ -70,6 +74,8 @@ fn main() -> eframe::Result<()> {
     }
     diagnostics::tune_allocator();
     diagnostics::init();
+    #[cfg(target_os = "linux")]
+    linux::init();
     diagnostics::close_other_instances();
     diagnostics::idle::start();
     let demo = std::env::args().any(|a| a == "--demo");
@@ -81,6 +87,8 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(if demo { "RustCord (demo)" } else { "RustCord" })
+            // Linux: matches rustcord.desktop, so the dock shows RustCord's icon.
+            .with_app_id("rustcord")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([940.0, 560.0])
             // Discord's desktop app draws its own title bar.

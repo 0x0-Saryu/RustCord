@@ -1287,10 +1287,18 @@ impl RustCord {
                 self.toast(format!("Couldn't start text-to-speech: {e}"), true);
             }
         }
-        #[cfg(not(windows))]
+        // speech-dispatcher, which most desktops have. Its rate runs -100..100.
+        #[cfg(target_os = "linux")]
+        {
+            let rate = (self.prefs.tts_rate.clamp(-10, 10) * 10).to_string();
+            if let Err(e) = std::process::Command::new("spd-say").args(["-r", &rate, "--", &text]).spawn() {
+                self.toast(format!("Couldn't start text-to-speech (spd-say): {e}"), true);
+            }
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             let _ = text;
-            self.toast("Speak Message is only available on Windows for now.", false);
+            self.toast("Speak Message isn't available on this system yet.", false);
         }
     }
 

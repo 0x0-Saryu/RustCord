@@ -113,6 +113,8 @@ fn is_wrapper(url: &str) -> bool {
 impl EmbedView {
     /// A hidden webview showing `html`, at `b` (physical pixels).
     fn create(parent: &impl HasWindowHandle, html: String, bg: egui::Color32, b: [i32; 4]) -> Result<Self, String> {
+        #[cfg(target_os = "linux")]
+        crate::linux::web_pages_available()?;
         let (send, events) = sync_channel(8);
         let send_popup = send.clone();
         let html = Arc::new(Mutex::new(html));

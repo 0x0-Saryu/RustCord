@@ -245,6 +245,10 @@ pub fn working_set_mb() -> u64 {
             return (c.working_set / (1024 * 1024)) as u64;
         }
     }
+    #[cfg(target_os = "linux")]
+    if let Some(p) = linux_proc::read(std::process::id()) {
+        return p.working_set / (1024 * 1024);
+    }
     0
 }
 
@@ -439,9 +443,68 @@ pub fn process_tree() -> Vec<ProcessInfo> {
     {
         win_mem::process_tree()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        linux_proc::process_tree()
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         Vec::new()
+    }
+}
+
+/// The Process Viewer's numbers on Linux, from /proc.
+#[cfg(target_os = "linux")]
+mod linux_proc {
+    use super::ProcessInfo;
+
+    /// The kernel's clock ticks per second for /proc's processor times
+    /// (USER_HZ, 100 on every Linux in use).
+    const TICKS: f64 = 100.0;
+
+    /// One process; None once it has gone.
+    pub fn read(pid: u32) -> Option<ProcessInfo> {
+        let dir = std::path::PathBuf::from(format!("/proc/{pid}"));
+        let stat = std::fs::read_to_string(dir.join("stat")).ok()?;
+        // The name sits in parentheses and may itself contain them: the
+        // fields after it start past the last ')'.
+        let fields: Vec<&str> = stat.get(stat.rfind(')')? + 2..)?.split_whitespace().collect();
+        let field = |i: usize| fields.get(i).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+        let status = std::fs::read_to_string(dir.join("status")).unwrap_or_default();
+        let kb = |key: &str| {
+            status.lines().find_map(|l| l.strip_prefix(key)?.trim().strip_suffix("kB")?.trim().parse::<u64>().ok()).map(|v| v * 1024)
+        };
+        Some(ProcessInfo {
+            pid,
+            // (state, ppid, …: fields 3 and 4 of `stat`, counted from 1.)
+            parent: field(1) as u32,
+            name: std::fs::read_to_string(dir.join("comm")).map(|s| s.trim().to_string()).unwrap_or_default(),
+            threads: field(17) as u32,
+            working_set: kb("VmRSS:").unwrap_or(0),
+            peak_working_set: kb("VmHWM:").unwrap_or(0),
+            private_working_set: kb("RssAnon:"),
+            committed: kb("VmData:").unwrap_or(0),
+            handles: std::fs::read_dir(dir.join("fd")).map(|d| d.count() as u32).unwrap_or(0),
+            cpu_seconds: (field(11) + field(12)) as f64 / TICKS,
+        })
+    }
+
+    /// RustCord and everything it started (the WebKit helpers behind its web
+    /// pages), RustCord first.
+    pub fn process_tree() -> Vec<ProcessInfo> {
+        let me = std::process::id();
+        let Some(first) = read(me) else { return Vec::new() };
+        let all: Vec<ProcessInfo> = std::fs::read_dir("/proc")
+            .map(|d| d.flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok()).filter(|&p| p != me).filter_map(read).collect())
+            .unwrap_or_default();
+        let mut tree = vec![first];
+        let mut i = 0;
+        while i < tree.len() {
+            let parent = tree[i].pid;
+            tree.extend(all.iter().filter(|p| p.parent == parent).cloned());
+            i += 1;
+        }
+        tree
     }
 }
 

@@ -3685,6 +3685,11 @@ impl eframe::App for RustCord {
                 v.place(rect, clip, ctx.pixels_per_point());
             }
         }
+        #[cfg(target_os = "linux")]
+        {
+            let web_page_open = self.login_view.is_some() || self.retired_login_view.is_some() || self.captcha.as_ref().is_some_and(|c| c.view.is_some()) || self.embed_view.is_some();
+            crate::linux::pump(ctx, web_page_open);
+        }
         self.tray_actions(ctx);
         // Ctrl + R reloads the client, like Discord. (Not AltGr + R, which is
         // Ctrl + Alt on Windows and types a letter on some layouts; holding

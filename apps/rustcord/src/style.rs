@@ -806,6 +806,17 @@ pub fn install_fonts(ctx: &egui::Context) {
             ("yu-gothic", "C:\\Windows\\Fonts\\YuGothR.ttc", false),
             ("malgun", "C:\\Windows\\Fonts\\malgun.ttf", false),
         ]
+    } else if cfg!(target_os = "linux") {
+        // Symbols and other scripts, where each distribution keeps them
+        // (Debian/Ubuntu, Arch, Fedora); the ones not installed are skipped.
+        &[
+            ("dejavu-sans", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", false),
+            ("dejavu-sans-arch", "/usr/share/fonts/TTF/DejaVuSans.ttf", false),
+            ("dejavu-sans-fedora", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", false),
+            ("noto-cjk", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", false),
+            ("noto-cjk-arch", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", false),
+            ("noto-cjk-fedora", "/usr/share/fonts/google-noto-sans-cjk-fonts/NotoSansCJK-Regular.ttc", false),
+        ]
     } else {
         &[]
     };

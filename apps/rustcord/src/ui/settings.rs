@@ -3349,7 +3349,12 @@ impl RustCord {
         }
         if button_row(ui, t, "Log files", "This run's log, and the one before it.", "Open Folder", false) {
             if let Some(dir) = crate::diagnostics::log_path().and_then(|p| p.parent()) {
+                #[cfg(windows)]
                 let _ = std::process::Command::new("explorer").arg(dir).spawn();
+                #[cfg(target_os = "linux")]
+                crate::linux::open_folder(dir);
+                #[cfg(target_os = "macos")]
+                let _ = std::process::Command::new("open").arg(dir).spawn();
             }
         }
         let confirm_id = egui::Id::new("settings_voice_reset");

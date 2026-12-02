@@ -70,11 +70,52 @@ where
     }
 }
 
-#[cfg(not(windows))]
-pub async fn serve<F>(_user: SharedUser, _on_event: F)
+/// Linux and macOS: Discord's `discord-ipc-N` Unix socket, in the runtime folder
+/// where games look for it.
+#[cfg(unix)]
+pub async fn serve<F>(user: SharedUser, on_event: F)
 where
     F: Fn(RpcEvent) + Send + Sync + Clone + 'static,
 {
+    use tokio::net::UnixListener;
+    let dir = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"]
+        .iter()
+        .find_map(std::env::var_os)
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| "/tmp".into());
+    let mut chosen = None;
+    for n in 0..10 {
+        let path = dir.join(format!("discord-ipc-{n}"));
+        // A socket left behind by a client that quit without cleaning up:
+        // nobody answers on it any more, so it can go.
+        if path.exists() && std::os::unix::net::UnixStream::connect(&path).is_err() {
+            let _ = std::fs::remove_file(&path);
+        }
+        if let Ok(listener) = UnixListener::bind(&path) {
+            chosen = Some((path, listener));
+            break;
+        }
+    }
+    let Some((path, listener)) = chosen else {
+        log::warn!("rpc: every discord-ipc socket is in use; Rich Presence is off");
+        return;
+    };
+    log::info!("rpc: serving Rich Presence on {}", path.display());
+    let mut next = 1u64;
+    loop {
+        match listener.accept().await {
+            Ok((conn, _)) => {
+                let id = next;
+                next += 1;
+                let (user, on_event) = (user.clone(), on_event.clone());
+                tokio::spawn(async move { handle(conn, id, user, on_event).await });
+            }
+            Err(e) => {
+                log::warn!("rpc: accept failed: {e}");
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+        }
+    }
 }
 
 async fn read_frame<S: tokio::io::AsyncRead + Unpin>(s: &mut S) -> std::io::Result<(u32, Value)> {
