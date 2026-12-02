@@ -4,7 +4,7 @@
 
 # RustCord
 
-**A lightweight, native Discord client for Windows, written in Rust.**<br>
+**A lightweight, native Discord client for Windows and Linux, written in Rust.**<br>
 No Electron, no browser engine: one small program that looks and feels like Discord.
 
 <a href="#downloads">📦 Downloads</a> •
@@ -22,7 +22,7 @@ No Electron, no browser engine: one small program that looks and feels like Disc
 [![Stars](https://img.shields.io/github/stars/VRonGitHub/RustCord?color=f0b232)](https://github.com/VRonGitHub/RustCord/stargazers)
 ![Rust](https://img.shields.io/badge/rust-1.88%2B-dea584?logo=rust)
 ![UI](https://img.shields.io/badge/ui-egui%20%2F%20OpenGL-e67e22)
-![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d6)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20(experimental)-0078d6)
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-ed4245)](LICENSE)
 
 <img src="docs/screenshots/chat.png" width="900" alt="RustCord showing a server's chat, channel list and member list">
@@ -36,13 +36,27 @@ No Electron, no browser engine: one small program that looks and feels like Disc
 <a id="downloads"></a>
 ## 📦 Downloads
 
-Grab **`RustCordSetup-<version>.exe`** from the [Releases](https://github.com/VRonGitHub/RustCord/releases)
-page and run it. Windows 10 (1903 or newer) or Windows 11; no administrator rights needed.
+Everything is on the [Releases](https://github.com/VRonGitHub/RustCord/releases) page.
+
+**Windows:** run **`RustCordSetup-<version>.exe`**. Windows 10 (1903 or newer) or Windows 11; no
+administrator rights needed.
 
 - The installer isn't code-signed, so SmartScreen may warn the first time: **More info → Run anyway**.
-- Each release has a `.sha256` file. Check your download matches it with
+- Check your download against its `.sha256` file with
   `(Get-FileHash -Algorithm SHA256 .\RustCordSetup-<version>.exe).Hash`.
 - Updating is running a newer installer: your settings and login stay.
+
+**Linux (experimental):** download **`RustCord-<version>-linux-x86_64.tar.gz`**, unpack it and run
+`./install.sh` (for your account only, no root). It adds RustCord to your app menu;
+`./install.sh --uninstall` removes it again.
+
+- Needs a 64-bit distribution from 2022 or newer (Ubuntu 22.04+, Debian 12+, Fedora 36+, Arch…)
+  with WebKitGTK 4.1 for the login page: `sudo apt install libwebkit2gtk-4.1-0` on Ubuntu/Debian,
+  `sudo dnf install webkit2gtk4.1` on Fedora, `sudo pacman -S webkit2gtk-4.1` on Arch.
+- Chat, voice calls and everything else work; Go Live screen sharing and the camera are
+  Windows-only for now. On a Wayland desktop RustCord runs through XWayland.
+- New on Linux, so please [report problems](https://github.com/VRonGitHub/RustCord/issues).
+  Check your download with `sha256sum -c RustCord-<version>-linux-x86_64.tar.gz.sha256`.
 
 <a id="highlights"></a>
 ## ⚡ Highlights
@@ -52,7 +66,8 @@ page and run it. Windows 10 (1903 or newer) or Windows 11; no administrator righ
 - 🎨 **Looks like Discord:** Discord's layout, icons, font, colours, Nitro gradient themes and menus, rebuilt natively.
 - 🎙️ **Voice, video and Go Live:** calls with noise suppression, camera, screen sharing up to 60 fps, soundboard.
 - 🧩 **Rencord:** a built-in mod system with ports of popular Vencord plugins, plus Vencord/BetterDiscord themes.
-- 🔒 **Private:** no telemetry, no tracking calls, your token stays in Windows Credential Manager.
+- 🔒 **Private:** no telemetry, no tracking calls, your token stays in your system's credential store.
+- 🐧 **Windows and Linux:** a Windows installer, and an experimental Linux build.
 
 <a id="showcase"></a>
 ## ✨ Showcase
@@ -120,6 +135,23 @@ in `target\release\rustcord.exe`, which you can run directly from then on.
 
 **3. Optional: build the installer.** `build-installer.cmd` builds everything in release mode and
 writes `dist\RustCordSetup-<version>.exe` with its `.sha256`.
+
+<details>
+<summary><b>Building on Linux</b></summary>
+
+Install Rust, Git and the development libraries, then build and pack it:
+
+```sh
+# Ubuntu / Debian
+sudo apt install build-essential pkg-config cmake nasm libwebkit2gtk-4.1-dev libgtk-3-dev \
+  libasound2-dev libdbus-1-dev libssl-dev libxdo-dev
+cargo build --release -p rustcord     # the program: target/release/rustcord
+sh packaging/linux/package.sh         # dist/RustCord-<version>-linux-x86_64.tar.gz
+```
+
+`.github/workflows/linux.yml` is the exact recipe GitHub uses for the releases.
+
+</details>
 
 <details>
 <summary><b>Good to know</b></summary>
@@ -263,14 +295,16 @@ are declared with `SettingDef::{bool, text, select}` and RustCord draws their UI
 ## 🔒 Privacy and security
 
 - **Logging in** happens on Discord's own login page (password, 2FA, captcha, QR code, passkey),
-  shown in WebView2 and closed with its processes as soon as you're in. RustCord only receives
-  the session token, keeps it in Windows Credential Manager and only ever sends it to discord.com.
+  shown in an embedded browser (WebView2 on Windows, WebKitGTK on Linux) and closed as soon as
+  you're in. RustCord only receives the session token, keeps it in Windows Credential Manager
+  or your Linux desktop's keyring, and only ever sends it to discord.com.
 - **No telemetry:** RustCord sends none and doesn't call Discord's tracking endpoints.
 - **Blending in:** it presents itself to Discord as Discord's own web client, and paces its
   requests like it, because clients that stand out risk being flagged by Discord's anti-spam.
 - **Local data:** so your account opens instantly, a snapshot of it (servers, channels, DMs,
   friends, read states; never the token) is kept in `%LOCALAPPDATA%\RustCord`, encrypted for
-  your Windows account, and deleted when you log out.
+  your Windows account, and deleted when you log out. On Linux it's in `~/.cache/rustcord` and
+  not encrypted yet.
 
 <details>
 <summary><b>Everything RustCord connects to</b></summary>
@@ -313,6 +347,7 @@ silently, and `rustcord-uninstall.exe /S [--delete-data]` removes it.
 | --- | --- |
 | `apps/rustcord` | The desktop app: UI (egui), account store, background network thread, demo mode |
 | `apps/setup` | The Windows installer and uninstaller |
+| `packaging/linux` | The Linux package: desktop entry, install script, packing script |
 | `crates/discord` | Discord's data models, REST client with rate-limit pacing, gateway |
 | `crates/voice` | Voice calls, camera and Go Live, with end-to-end encryption |
 | `crates/rencord` | Plugin API, built-in plugins and the theme translator |
@@ -334,7 +369,8 @@ and no automation. It can't make guarantees, though.
 <details>
 <summary><b>Is my token safe?</b></summary>
 
-You log in on Discord's own page. RustCord stores the token in Windows Credential Manager, sends
+You log in on Discord's own page. RustCord stores the token in Windows Credential Manager (on
+Linux, your desktop's keyring), sends
 it only to discord.com, never writes it to its logs or cache, and has no server of its own that
 ever sees it.
 
@@ -343,8 +379,8 @@ ever sees it.
 <details>
 <summary><b>Does it run on macOS or Linux?</b></summary>
 
-Not yet. RustCord is Windows-only for now: login, voice, screen capture and video decoding use
-Windows' own components.
+Linux, yes, as an experimental build since 0.4.37 (see [Downloads](#downloads)): everything but
+Go Live screen sharing and the camera. macOS isn't supported yet.
 
 </details>
 
