@@ -407,6 +407,9 @@ Bug reports, ideas and pull requests are welcome: open an
 run `cargo test --workspace` and `cargo clippy --workspace`. By contributing you agree that your
 contribution is released under the project's licence.
 
+Found a security problem? Please [report it privately](https://github.com/VRonGitHub/RustCord/security/advisories/new)
+instead of opening an issue (see [SECURITY.md](SECURITY.md)).
+
 ## ⭐ Star History
 
 <a href="https://star-history.com/#VRonGitHub/RustCord&Date">
