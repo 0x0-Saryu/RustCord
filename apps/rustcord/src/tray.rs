@@ -43,8 +43,24 @@ pub fn take_keyboard_focus(_: isize) {}
 pub fn set_window_icons(_: isize) {}
 #[cfg(not(windows))]
 pub fn notify(_: &str, _: &str) {}
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn set_badge(_: isize, _: Badge) {}
+
+/// macOS: the badge on RustCord's Dock icon, as Discord's app shows it: the
+/// mention count, or a dot for unread messages.
+#[cfg(target_os = "macos")]
+pub fn set_badge(_: isize, badge: Badge) {
+    use objc2_app_kit::NSApplication;
+    use objc2_foundation::NSString;
+    // The Dock is reached from the main thread, which the UI runs on.
+    let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+    let label = match badge {
+        Badge::None => None,
+        Badge::Dot => Some(NSString::from_str("•")),
+        Badge::Count(n) => Some(NSString::from_str(&n.to_string())),
+    };
+    NSApplication::sharedApplication(mtm).dockTile().setBadgeLabel(label.as_deref());
+}
 #[cfg(not(windows))]
 pub fn system_animations() -> bool {
     true

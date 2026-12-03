@@ -1304,7 +1304,16 @@ impl RustCord {
                 self.toast(format!("Couldn't start text-to-speech (spd-say): {e}"), true);
             }
         }
-        #[cfg(not(any(windows, target_os = "linux")))]
+        // macOS's own voice. The rate is in words a minute (about 175 by
+        // default); -10..10 spans a third of that to three times it, as on Windows.
+        #[cfg(target_os = "macos")]
+        {
+            let words_per_minute = (175.0 * 3f32.powf(self.prefs.tts_rate.clamp(-10, 10) as f32 / 10.0)).round().to_string();
+            if let Err(e) = std::process::Command::new("say").args(["-r", &words_per_minute, "--", &text]).spawn() {
+                self.toast(format!("Couldn't start text-to-speech (say): {e}"), true);
+            }
+        }
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         {
             let _ = text;
             self.toast("Speak Message isn't available on this system yet.", false);

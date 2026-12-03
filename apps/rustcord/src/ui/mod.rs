@@ -112,13 +112,18 @@ impl RustCord {
             .show(ctx, |ui| {
                 let bar = ui.max_rect();
                 paint_theme_surface(ctx, ui.painter(), bar, 0.0, surface::FRAME, &t);
-                // Window buttons.
+                // Window buttons. macOS has the window's own traffic lights,
+                // at the left end instead.
                 let mut x = bar.right();
+                let own_buttons = if cfg!(target_os = "macos") { 0 } else { 3 };
                 for (glyph, tip, cmd) in [
                     (icon::CHROME_CLOSE, "Close", 0),
                     (if maximized { icon::CHROME_RESTORE } else { icon::CHROME_MAXIMIZE }, if maximized { "Restore" } else { "Maximize" }, 1),
                     (icon::CHROME_MINIMIZE, "Minimize", 2),
-                ] {
+                ]
+                .into_iter()
+                .take(own_buttons)
+                {
                     let r = Rect::from_min_max(pos2(x - 46.0, bar.top()), pos2(x, bar.bottom()));
                     x -= 46.0;
                     let b = ui.interact(r, egui::Id::new(("window_btn", cmd)), Sense::click());
@@ -169,8 +174,10 @@ impl RustCord {
                         }
                     }
                 }
-                // Back / forward, far left.
-                let mut left = bar.left() + 8.0;
+                // Back / forward, far left (on macOS after the traffic lights,
+                // which full screen hides).
+                let traffic_lights = cfg!(target_os = "macos") && !ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                let mut left = bar.left() + if traffic_lights { 76.0 } else { 8.0 };
                 let mut nav = None;
                 if main {
                     for (glyph, tip, fwd, enabled) in [
@@ -237,9 +244,10 @@ impl RustCord {
         self.resize_edges(ctx);
     }
 
-    /// Frameless windows need their own resize handles at the edges.
+    /// Frameless windows need their own resize handles at the edges. (macOS
+    /// windows keep their frame, which resizes them.)
     fn resize_edges(&self, ctx: &egui::Context) {
-        if ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
+        if cfg!(target_os = "macos") || ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
             return;
         }
         let Some(p) = ctx.input(|i| i.pointer.hover_pos()) else { return };

@@ -249,6 +249,10 @@ pub fn working_set_mb() -> u64 {
     if let Some(p) = linux_proc::read(std::process::id()) {
         return p.working_set / (1024 * 1024);
     }
+    #[cfg(target_os = "macos")]
+    if let Some(p) = mac_proc::read_self() {
+        return p.working_set / (1024 * 1024);
+    }
     0
 }
 
@@ -384,7 +388,7 @@ pub mod idle {
                     if call.due(now, size) {
                         super::release_unused_memory();
                         super::trim_working_set();
-                        log::info!("memory: in a call with {size} MB in RAM, unused pages handed back to Windows");
+                        log::info!("memory: in a call with {size} MB in RAM, unused pages handed back to the system");
                         call.released(now);
                     }
                     continue;
@@ -409,7 +413,7 @@ pub mod idle {
                 }
                 super::release_unused_memory();
                 super::trim_working_set();
-                log::info!("memory: idle {} s with {size} MB in RAM, unused pages handed back to Windows", now - last_input);
+                log::info!("memory: idle {} s with {size} MB in RAM, unused pages handed back to the system", now - last_input);
                 (released_at, settled) = (now, 0);
             }
         });
@@ -447,9 +451,65 @@ pub fn process_tree() -> Vec<ProcessInfo> {
     {
         linux_proc::process_tree()
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    {
+        mac_proc::read_self().into_iter().collect()
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         Vec::new()
+    }
+}
+
+/// The Process Viewer's numbers on macOS. RustCord alone: the WebKit
+/// processes behind its web pages are started by the system, not by RustCord.
+#[cfg(target_os = "macos")]
+mod mac_proc {
+    use super::ProcessInfo;
+
+    pub fn read_self() -> Option<ProcessInfo> {
+        let pid = std::process::id();
+        // SAFETY (the three zeroed structs): plain C structs of integers, for
+        // which all zeroes is a valid value.
+        let mut usage: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
+        // SAFETY: `usage` is the rusage_info_v4 that RUSAGE_INFO_V4 fills.
+        if unsafe { libc::proc_pid_rusage(pid as i32, libc::RUSAGE_INFO_V4, (&mut usage as *mut libc::rusage_info_v4).cast()) } != 0 {
+            return None;
+        }
+        let mut task: libc::proc_taskinfo = unsafe { std::mem::zeroed() };
+        let size = std::mem::size_of::<libc::proc_taskinfo>() as i32;
+        // SAFETY: `task` is a proc_taskinfo of the size passed.
+        let filled = unsafe { libc::proc_pidinfo(pid as i32, libc::PROC_PIDTASKINFO, 0, (&mut task as *mut libc::proc_taskinfo).cast(), size) };
+        let mut own: libc::rusage = unsafe { std::mem::zeroed() };
+        // SAFETY: `own` is the rusage getrusage fills.
+        unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut own) };
+        let seconds = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
+        Some(ProcessInfo {
+            pid,
+            parent: std::os::unix::process::parent_id(),
+            name: std::env::current_exe().ok().and_then(|p| Some(p.file_name()?.to_str()?.to_owned())).unwrap_or_else(|| "rustcord".into()),
+            threads: if filled == size { task.pti_threadnum.max(0) as u32 } else { 0 },
+            working_set: usage.ri_resident_size,
+            // (Bytes on macOS, kilobytes on Linux.)
+            peak_working_set: own.ru_maxrss.max(0) as u64,
+            // The physical footprint: Activity Monitor's "Memory".
+            private_working_set: Some(usage.ri_phys_footprint),
+            committed: usage.ri_phys_footprint,
+            handles: std::fs::read_dir("/dev/fd").map(|d| d.count() as u32).unwrap_or(0),
+            cpu_seconds: seconds(own.ru_utime) + seconds(own.ru_stime),
+        })
+    }
+}
+
+#[cfg(all(test, any(windows, target_os = "linux", target_os = "macos")))]
+mod process_tests {
+    /// The Process Viewer finds RustCord's own process, with real figures.
+    #[test]
+    fn process_tree_starts_with_this_process() {
+        let tree = super::process_tree();
+        let me = tree.first().expect("this process");
+        assert_eq!(me.pid, std::process::id());
+        assert!(me.working_set > 0 && me.threads > 0, "{me:?}");
     }
 }
 

@@ -84,18 +84,20 @@ fn main() -> eframe::Result<()> {
     let backend = backend::Backend::spawn(demo);
     let launch = app::Launch::begin(&backend, demo);
 
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title(if demo { "RustCord (demo)" } else { "RustCord" })
-            // Linux: matches rustcord.desktop, so the dock shows RustCord's icon.
-            .with_app_id("rustcord")
-            .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([940.0, 560.0])
-            // Discord's desktop app draws its own title bar.
-            .with_decorations(false)
-            .with_icon(app_icon()),
-        ..Default::default()
-    };
+    let viewport = egui::ViewportBuilder::default()
+        .with_title(if demo { "RustCord (demo)" } else { "RustCord" })
+        // Linux: matches rustcord.desktop, so the dock shows RustCord's icon.
+        .with_app_id("rustcord")
+        .with_inner_size([1280.0, 800.0])
+        .with_min_inner_size([940.0, 560.0])
+        .with_icon(app_icon());
+    // Discord's desktop app draws its own title bar. On macOS it keeps the
+    // window's traffic lights, over the left end of that bar.
+    #[cfg(not(target_os = "macos"))]
+    let viewport = viewport.with_decorations(false);
+    #[cfg(target_os = "macos")]
+    let viewport = viewport.with_fullsize_content_view(true).with_titlebar_shown(false).with_title_shown(false);
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
 
     let result = eframe::run_native(
         "RustCord",
