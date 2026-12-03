@@ -817,6 +817,14 @@ pub fn install_fonts(ctx: &egui::Context) {
             ("noto-cjk-arch", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", false),
             ("noto-cjk-fedora", "/usr/share/fonts/google-noto-sans-cjk-fonts/NotoSansCJK-Regular.ttc", false),
         ]
+    } else if cfg!(target_os = "macos") {
+        // Symbols, Chinese and Japanese (Hiragino Sans GB has kana too) and
+        // Korean, from the fonts every Mac has.
+        &[
+            ("apple-symbols", "/System/Library/Fonts/Apple Symbols.ttf", false),
+            ("hiragino-sans-gb", "/System/Library/Fonts/Hiragino Sans GB.ttc", false),
+            ("apple-sd-gothic-neo", "/System/Library/Fonts/AppleSDGothicNeo.ttc", false),
+        ]
     } else {
         &[]
     };

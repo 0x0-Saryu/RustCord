@@ -4,7 +4,7 @@
 
 # RustCord
 
-**A lightweight, native Discord client for Windows and Linux, written in Rust.**<br>
+**A lightweight, native Discord client for Windows, Linux and macOS, written in Rust.**<br>
 No Electron, no browser engine: one small program that looks and feels like Discord.
 
 <a href="#downloads">📦 Downloads</a> •
@@ -22,7 +22,7 @@ No Electron, no browser engine: one small program that looks and feels like Disc
 [![Stars](https://img.shields.io/github/stars/VRonGitHub/RustCord?color=f0b232)](https://github.com/VRonGitHub/RustCord/stargazers)
 ![Rust](https://img.shields.io/badge/rust-1.88%2B-dea584?logo=rust)
 ![UI](https://img.shields.io/badge/ui-egui%20%2F%20OpenGL-e67e22)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20(experimental)-0078d6)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20(experimental)-0078d6)
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-ed4245)](LICENSE)
 
 <img src="docs/screenshots/chat.png" width="900" alt="RustCord showing a server's chat, channel list and member list">
@@ -58,6 +58,20 @@ administrator rights needed.
 - New on Linux, so please [report problems](https://github.com/VRonGitHub/RustCord/issues).
   Check your download with `sha256sum -c RustCord-<version>-linux-x86_64.tar.gz.sha256`.
 
+**macOS (experimental):** download **`RustCord-<version>-macos-universal.dmg`**, open it and drag
+RustCord into Applications. One app for Apple Silicon and Intel Macs, macOS 11 or newer.
+
+- It isn't notarized by Apple, so macOS blocks the first start: try to open it once, then choose
+  **System Settings → Privacy & Security → Open Anyway**. (Or in Terminal:
+  `xattr -dr com.apple.quarantine /Applications/RustCord.app`.)
+- After an update macOS may ask whether RustCord can use its saved login in your Keychain:
+  **Always Allow**. It asks for the microphone in your first call.
+- Chat, voice calls, Rich Presence and the unread badge on the Dock icon work; Go Live screen
+  sharing, the camera, video attachments, desktop notifications and spell checking are
+  Windows-only for now.
+- New on macOS, so please [report problems](https://github.com/VRonGitHub/RustCord/issues).
+  Check your download with `shasum -a 256 -c RustCord-<version>-macos-universal.dmg.sha256`.
+
 <a id="highlights"></a>
 ## ⚡ Highlights
 
@@ -67,7 +81,7 @@ administrator rights needed.
 - 🎙️ **Voice, video and Go Live:** calls with noise suppression, camera, screen sharing up to 60 fps, soundboard.
 - 🧩 **Rencord:** a built-in mod system with ports of popular Vencord plugins, plus Vencord/BetterDiscord themes.
 - 🔒 **Private:** no telemetry, no tracking calls, your token stays in your system's credential store.
-- 🐧 **Windows and Linux:** a Windows installer, and an experimental Linux build.
+- 🖥️ **Windows, Linux and macOS:** a Windows installer, and experimental Linux and macOS builds.
 
 <a id="showcase"></a>
 ## ✨ Showcase
@@ -150,6 +164,23 @@ sh packaging/linux/package.sh         # dist/RustCord-<version>-linux-x86_64.tar
 ```
 
 `.github/workflows/linux.yml` is the exact recipe GitHub uses for the releases.
+
+</details>
+
+<details>
+<summary><b>Building on macOS</b></summary>
+
+Install Rust, Git and the Xcode Command Line Tools (`xcode-select --install`), plus CMake
+(`brew install cmake`), then build it:
+
+```sh
+cargo build --release -p rustcord     # the program: target/release/rustcord
+cargo run --release -p rustcord -- --demo   # or try it straight away
+```
+
+`packaging/macos/package.sh` turns an Apple Silicon and an Intel build into
+`dist/RustCord-<version>-macos-universal.dmg`; `.github/workflows/macos.yml` is the exact recipe
+GitHub uses for the releases, and starts the app on a Mac to check it.
 
 </details>
 
@@ -295,16 +326,17 @@ are declared with `SettingDef::{bool, text, select}` and RustCord draws their UI
 ## 🔒 Privacy and security
 
 - **Logging in** happens on Discord's own login page (password, 2FA, captcha, QR code, passkey),
-  shown in an embedded browser (WebView2 on Windows, WebKitGTK on Linux) and closed as soon as
-  you're in. RustCord only receives the session token, keeps it in Windows Credential Manager
-  or your Linux desktop's keyring, and only ever sends it to discord.com.
+  shown in an embedded browser (WebView2 on Windows, WebKitGTK on Linux, WebKit on macOS) and
+  closed as soon as you're in. RustCord only receives the session token, keeps it in Windows
+  Credential Manager, your Linux desktop's keyring or the macOS Keychain, and only ever sends it
+  to discord.com.
 - **No telemetry:** RustCord sends none and doesn't call Discord's tracking endpoints.
 - **Blending in:** it presents itself to Discord as Discord's own web client, and paces its
   requests like it, because clients that stand out risk being flagged by Discord's anti-spam.
 - **Local data:** so your account opens instantly, a snapshot of it (servers, channels, DMs,
   friends, read states; never the token) is kept in `%LOCALAPPDATA%\RustCord`, encrypted for
-  your Windows account, and deleted when you log out. On Linux it's in `~/.cache/rustcord` and
-  not encrypted yet.
+  your Windows account, and deleted when you log out. On Linux it's in `~/.cache/rustcord`, on
+  macOS in `~/Library/Caches/dev.RustCord.RustCord`, and not encrypted there yet.
 
 <details>
 <summary><b>Everything RustCord connects to</b></summary>
@@ -348,6 +380,7 @@ silently, and `rustcord-uninstall.exe /S [--delete-data]` removes it.
 | `apps/rustcord` | The desktop app: UI (egui), account store, background network thread, demo mode |
 | `apps/setup` | The Windows installer and uninstaller |
 | `packaging/linux` | The Linux package: desktop entry, install script, packing script |
+| `packaging/macos` | The macOS app bundle and .dmg, and the smoke test GitHub runs on it |
 | `crates/discord` | Discord's data models, REST client with rate-limit pacing, gateway |
 | `crates/voice` | Voice calls, camera and Go Live, with end-to-end encryption |
 | `crates/rencord` | Plugin API, built-in plugins and the theme translator |
@@ -370,7 +403,7 @@ and no automation. It can't make guarantees, though.
 <summary><b>Is my token safe?</b></summary>
 
 You log in on Discord's own page. RustCord stores the token in Windows Credential Manager (on
-Linux, your desktop's keyring), sends
+Linux, your desktop's keyring; on macOS, the Keychain), sends
 it only to discord.com, never writes it to its logs or cache, and has no server of its own that
 ever sees it.
 
@@ -379,8 +412,9 @@ ever sees it.
 <details>
 <summary><b>Does it run on macOS or Linux?</b></summary>
 
-Linux, yes, as an experimental build since 0.4.37 (see [Downloads](#downloads)): everything but
-Go Live screen sharing and the camera. macOS isn't supported yet.
+Both, as experimental builds (see [Downloads](#downloads)), macOS on Apple Silicon and Intel.
+Everything but Go Live screen sharing and the camera; on macOS also no video attachments,
+desktop notifications or spell checking yet.
 
 </details>
 
