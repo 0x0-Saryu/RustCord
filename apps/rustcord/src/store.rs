@@ -212,6 +212,8 @@ pub struct Store {
     pub read_states: HashMap<Id, ReadState>,
     pub muted_guilds: HashSet<Id>,
     pub muted_channels: HashSet<Id>,
+    /// When a timed channel mute ends (RFC 3339), for "Muted until …".
+    pub channel_mute_until: HashMap<Id, String>,
     /// Threads we are a member of (Discord lists these under their channel).
     pub joined_threads: HashSet<Id>,
     /// DMs pinned to the top of the list. Discord keeps this as the FAVORITED flag
@@ -398,6 +400,7 @@ impl Store {
         // Muted servers / channels.
         self.muted_guilds.clear();
         self.muted_channels.clear();
+        self.channel_mute_until.clear();
         self.joined_threads.clear();
         self.pinned_dms.clear();
         self.dm_flags.clear();
@@ -785,6 +788,29 @@ impl Store {
         self.channel_perms(ch).map_or(true, |p| p & need != 0)
     }
 
+    /// Whether you may add new reactions in a channel (Discord's
+    /// `disableReactionCreates`, web module 707985): in DMs and group DMs
+    /// (not Discord's own system DM) and where you have Add Reactions; never
+    /// on media posts, nor in an archived thread you couldn't reopen (locked,
+    /// or no Send Messages in Threads). Reacting with a reaction already on a
+    /// message needs no permission. Unknown permissions err on yes.
+    pub fn can_add_reactions(&self, ch: &Channel) -> bool {
+        const ADD_REACTIONS: u64 = 1 << 6;
+        const SEND_IN_THREADS: u64 = 1 << 38;
+        if ch.kind == channel_kind::MEDIA_THREAD {
+            return false;
+        }
+        if ch.guild_id.is_none() {
+            return !(ch.kind == channel_kind::DM && ch.recipients.first().is_some_and(|u| u.system));
+        }
+        let perms = self.channel_perms(ch);
+        let has = |bit: u64| perms.is_none_or(|p| p & bit != 0);
+        if channel_kind::is_thread(ch.kind) && ch.archived() && (ch.locked() || !has(SEND_IN_THREADS)) {
+            return false;
+        }
+        has(ADD_REACTIONS)
+    }
+
     /// Our permissions in a server channel, overwrites applied (Discord's
     /// algorithm: @everyone, roles, member). None for DMs or when we don't
     /// know enough yet.
@@ -855,19 +881,57 @@ impl Store {
     // ---- lookups ----------------------------------------------------------
 
     pub fn channel_name(&self, id: Id) -> String {
-        self.channels.get(&id).map(Self::channel_label).unwrap_or_else(|| "unknown".into())
+        self.channels.get(&id).map(|c| self.label(c)).unwrap_or_else(|| "unknown".into())
     }
 
     pub fn channel_label(c: &Channel) -> String {
+        Self::label_with(c, |u| u.display_name())
+    }
+
+    /// A channel's name as you see it: [`Self::channel_label`], with your
+    /// friend nicknames in place of the names of the people in a DM or an
+    /// unnamed group (Discord's channel name: the DM list, the chat header,
+    /// "Message @…").
+    pub fn label<'a>(&'a self, c: &'a Channel) -> String {
+        Self::label_with(c, |u| self.friend_nickname(u.id).unwrap_or_else(|| u.display_name()))
+    }
+
+    fn label_with<'a>(c: &'a Channel, name: impl Fn(&'a User) -> &'a str) -> String {
         if let Some(n) = c.name.as_deref().filter(|n| !n.is_empty()) {
             return n.to_string();
         }
-        let names: Vec<&str> = c.recipients.iter().map(User::display_name).collect();
+        let names: Vec<&str> = c.recipients.iter().map(name).collect();
         if names.is_empty() {
             "Unnamed".into()
         } else {
             names.join(", ")
         }
+    }
+
+    /// Your private name for someone (Discord's "Friend Nickname"), shown
+    /// instead of theirs in DMs, group DMs and the Friends list.
+    pub fn friend_nickname(&self, user: Id) -> Option<&str> {
+        self.relationships.get(&user)?.nickname.as_deref().filter(|n| !n.is_empty())
+    }
+
+    /// A DM or group DM: where friend nicknames are used.
+    pub fn is_dm_channel(&self, channel: Id) -> bool {
+        self.channels.get(&channel).is_some_and(|c| matches!(c.kind, channel_kind::DM | channel_kind::GROUP_DM))
+    }
+
+    /// Someone's nickname where they're seen (Discord's
+    /// NicknameUtils.getNickname): their server nickname in `guild`, else,
+    /// in a DM or group DM, your friend nickname for them.
+    pub fn nick_in(&self, guild: Option<Id>, channel: Option<Id>, user: Id) -> Option<String> {
+        if let Some(g) = guild {
+            return self.members.get(&(g, user)).and_then(|m| m.nick.clone()).filter(|n| !n.is_empty());
+        }
+        channel.filter(|c| self.is_dm_channel(*c)).and_then(|_| self.friend_nickname(user)).map(String::from)
+    }
+
+    /// [`Self::nick_in`], else their display name (NicknameUtils.getName).
+    pub fn name_in(&self, guild: Option<Id>, channel: Option<Id>, user: &User) -> String {
+        self.nick_in(guild, channel, user.id).unwrap_or_else(|| user.display_name().to_string())
     }
 
     pub fn role_name(&self, guild: Option<Id>, role: Id) -> Option<String> {
@@ -1143,6 +1207,10 @@ impl Store {
                 } else {
                     self.muted_channels.remove(&ch);
                 }
+                match o["mute_config"]["end_time"].as_str() {
+                    Some(end) => self.channel_mute_until.insert(ch, end.to_string()),
+                    None => self.channel_mute_until.remove(&ch),
+                };
                 match o["message_notifications"].as_u64() {
                     Some(n @ 0..=2) => {
                         self.channel_notify.insert(ch, n as u8);
@@ -1398,10 +1466,24 @@ impl Store {
         self.presences.get(&user).map_or("offline", |p| p.status.as_str())
     }
 
+    /// RELATIONSHIP_ADD / RELATIONSHIP_UPDATE. An update replaces the
+    /// nickname (one it lacks is gone, as in Discord's store); the user,
+    /// `since` and `user_ignored` it leaves out stay as they were.
     pub fn relationship_add(&mut self, v: &Value) {
-        if let Ok(rel) = Relationship::deserialize(v) {
+        if let Ok(mut rel) = Relationship::deserialize(v) {
             if let Some(u) = &rel.user {
                 self.users.insert(u.id, u.clone());
+            }
+            if let Some(old) = self.relationships.get(&rel.id) {
+                if rel.user.is_none() {
+                    rel.user = old.user.clone();
+                }
+                if v.get("since").is_none() {
+                    rel.since = old.since.clone();
+                }
+                if v.get("user_ignored").is_none() {
+                    rel.user_ignored = old.user_ignored;
+                }
             }
             self.relationships.insert(rel.id, rel);
         }
@@ -1630,8 +1712,10 @@ impl Store {
         if Some(user) == self.me_id() {
             return;
         }
+        let friend_nick = self.is_dm_channel(ch).then(|| self.friend_nickname(user)).flatten();
         let name = v["member"]["nick"]
             .as_str()
+            .or(friend_nick)
             .or_else(|| v["member"]["user"]["global_name"].as_str())
             .or_else(|| v["member"]["user"]["username"].as_str())
             .map(String::from)
@@ -1709,6 +1793,73 @@ mod tests {
         assert!(!store.can_open_unasked(Id(10)));
         store.my_roles.insert(gid, vec![Id(600)]);
         assert!(store.can_open_unasked(Id(10)), "a moderator may be put back in it");
+    }
+
+    /// A friend nickname names them in DMs and group DMs (channel names,
+    /// authors, typing) and never in a server, where the server nickname rules.
+    #[test]
+    fn friend_nicknames_show_only_in_dms() {
+        let mut store = Store::default();
+        store.me = Some(discord::model::User { id: Id(1), ..Default::default() });
+        store.relationship_add(&json!({ "id": "2", "type": 1, "nickname": "Bestie", "user": { "id": "2", "username": "pat", "global_name": "Pat" } }));
+        store.relationship_add(&json!({ "id": "3", "type": 1, "nickname": null, "user": { "id": "3", "username": "sam" } }));
+        store.add_private_channel(&json!({ "id": "100", "type": 1, "recipient_ids": ["2"] }));
+        store.add_private_channel(&json!({ "id": "101", "type": 3, "recipient_ids": ["2", "3"] }));
+        let gid = store
+            .upsert_guild(&json!({ "id": "500", "name": "Server", "channels": [{ "id": "10", "type": 0, "name": "general", "position": 0 }] }))
+            .unwrap();
+        let pat = store.users[&Id(2)].clone();
+
+        assert_eq!(store.channel_name(Id(100)), "Bestie");
+        assert_eq!(store.channel_name(Id(101)), "Bestie, sam");
+        assert_eq!(Store::channel_label(&store.channels[&Id(100)]), "Pat", "the plain label ignores nicknames");
+        assert_eq!(store.name_in(None, Some(Id(100)), &pat), "Bestie");
+        assert_eq!(store.name_in(Some(gid), Some(Id(10)), &pat), "Pat", "not in a server");
+        store.typing_start(&json!({ "channel_id": "100", "user_id": "2" }));
+        store.typing_start(&json!({ "channel_id": "10", "user_id": "2", "member": { "user": { "id": "2", "username": "pat", "global_name": "Pat" } } }));
+        assert_eq!(store.typing_names(Id(100)), ["Bestie"]);
+        assert_eq!(store.typing_names(Id(10)), ["Pat"]);
+
+        // RELATIONSHIP_UPDATE carries no user: the nickname goes, the user stays.
+        store.relationship_add(&json!({ "id": "2", "type": 1, "nickname": null }));
+        assert_eq!(store.channel_name(Id(100)), "Pat");
+        assert!(store.relationships[&Id(2)].user.is_some());
+    }
+
+    /// "Add Reaction" follows Discord's rule: DMs yes (not Discord's system
+    /// DM), server channels with Add Reactions, archived threads only when
+    /// they could be unarchived, media posts never.
+    #[test]
+    fn reactions_follow_the_permission() {
+        let mut store = Store::default();
+        store.me = Some(discord::model::User { id: Id(1), ..Default::default() });
+        let everyone = (permissions::VIEW_CHANNEL | permissions::SEND_MESSAGES | (1 << 6) | (1 << 38)).to_string();
+        let gid = store
+            .upsert_guild(&json!({
+                "id": "500", "name": "Server",
+                "roles": [{ "id": "500", "name": "@everyone", "permissions": everyone, "position": 0 }],
+                "channels": [
+                    { "id": "10", "type": 0, "name": "general", "position": 0 },
+                    { "id": "11", "type": 0, "name": "no-reactions", "position": 1,
+                      "permission_overwrites": [{ "id": "500", "type": 0, "allow": "0", "deny": "64" }] },
+                ],
+            }))
+            .unwrap();
+        store.my_roles.insert(gid, vec![]);
+        for (id, kind, archived, locked) in [(20, 11, false, false), (21, 11, true, false), (22, 11, true, true), (23, 19, false, false)] {
+            store.upsert_channel(&json!({ "id": id.to_string(), "type": kind, "guild_id": "500", "parent_id": "10", "name": "thread",
+                                          "thread_metadata": { "archived": archived, "locked": locked } }));
+        }
+        store.add_private_channel(&json!({ "id": "100", "type": 1, "recipients": [{ "id": "2", "username": "pat" }] }));
+        store.add_private_channel(&json!({ "id": "101", "type": 1, "recipients": [{ "id": "3", "username": "Discord", "system": true }] }));
+        let can = |id: u64| store.can_add_reactions(&store.channels[&Id(id)]);
+        assert!(can(10));
+        assert!(!can(11), "Add Reactions denied");
+        assert!(can(20) && can(21), "open, or archived but could be reopened");
+        assert!(!can(22), "archived and locked");
+        assert!(!can(23), "media post");
+        assert!(can(100));
+        assert!(!can(101), "Discord's system DM");
     }
 
     /// A server's tag comes in its READY `properties.profile` and goes away

@@ -1049,6 +1049,15 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
             Command::Api { tag, path, .. } if path.contains("/reactions/") => {
                 em.emit(Event::Api { tag, result: Ok(json!([user(FERRIS), user(CLIPPY), user(CORRO)])) });
             }
+            // A friend nickname: saved, and echoed back the way Discord's gateway does.
+            Command::Api { tag, path, body, .. } if path.starts_with("/users/@me/relationships/") && body.as_ref().is_some_and(|b| b.get("nickname").is_some()) => {
+                let id = path.rsplit('/').next().unwrap_or_default().to_string();
+                let nickname = body.map(|b| b["nickname"].clone()).unwrap_or(Value::Null);
+                em.emit(Event::Api { tag, result: Ok(Value::Null) });
+                dispatch(&em, "RELATIONSHIP_UPDATE", json!({ "id": id, "type": 1, "nickname": nickname }));
+            }
+            // Saving account settings (the server list after a drag, …): kept locally.
+            Command::Api { tag, path, body: Some(_), .. } if path == "/users/@me/settings-proto/1" => em.emit(Event::Api { tag, result: Ok(json!({})) }),
             // Your linked accounts (Settings → Connections, and the /fortnite,
             // /spotify, /roblox… commands).
             Command::Api { tag, path, .. } if path == "/users/@me/connections" => {

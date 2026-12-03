@@ -3,7 +3,6 @@
 use super::{expression, paint_avatar};
 use crate::app::RustCord;
 use crate::features::PickerTarget;
-use crate::store::Store;
 use crate::style::{bold, icon_font};
 use discord::model::{channel_kind, Id};
 use eframe::egui::{
@@ -226,7 +225,7 @@ impl RustCord {
             let avatar = (c.kind == channel_kind::DM)
                 .then(|| c.recipients.first().map(|u| u.avatar_or_default(64)))
                 .flatten();
-            dests.push((id, Store::channel_label(c), String::new(), avatar, true));
+            dests.push((id, self.store.label(c), String::new(), avatar, true));
         }
         for gid in &self.store.guild_order {
             let Some(g) = self.store.guilds.get(gid) else { continue };

@@ -149,7 +149,7 @@ impl RustCord {
             let av = Rect::from_center_size(pos2(x + 11.0, cy), vec2(22.0, 22.0));
             paint_avatar(ui, av, user.as_ref().map(|u| u.avatar_or_default(48)), user.as_ref().map_or("?", |u| u.display_name()));
             x = av.right() + 8.0;
-            let nick = gid.and_then(|g| self.store.members.get(&(g, *streamer))).and_then(|m| m.nick.clone());
+            let nick = self.store.nick_in(gid, Some(channel), *streamer);
             let shown = nick.or_else(|| user.as_ref().map(|u| u.display_name().to_string())).unwrap_or_default();
             let handle = user.as_ref().map(|u| format!(" (@{})", u.username)).unwrap_or_default();
             let r = paint_text_emoji(ui, &p, pos2(x, cy), &format!("{shown}{handle}"), bold(14.5), t.header_primary);
@@ -274,7 +274,7 @@ impl RustCord {
         ids.into_iter()
             .map(|id| {
                 let user = if Some(id) == me { self.store.me.clone() } else { self.store.users.get(&id).cloned() };
-                let nick = gid.and_then(|g| self.store.members.get(&(g, id))).and_then(|m| m.nick.clone());
+                let nick = self.store.nick_in(gid, Some(channel), id);
                 let name = nick.or_else(|| user.as_ref().map(|u| u.display_name().to_string())).unwrap_or_else(|| "Loading…".into());
                 let profile = self.profiles.get(&(id, gid)).or_else(|| self.profiles.get(&(id, None))).and_then(|r| r.as_ref().ok());
                 let color = profile
@@ -892,7 +892,7 @@ impl RustCord {
             let there = self.store.voice.get(&channel).cloned().unwrap_or_default();
             c.recipients.iter().find(|u| there.contains(&u.id)).or(c.recipients.first()).cloned()
         });
-        let name = chan.as_ref().map(crate::store::Store::channel_label).unwrap_or_else(|| "Unknown".into());
+        let name = chan.as_ref().map(|c| self.store.label(c)).unwrap_or_else(|| "Unknown".into());
         let (mut accept, mut decline) = (false, false);
         egui::Area::new(egui::Id::new("incoming_call")).order(Order::Foreground).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
             egui::Frame::none()

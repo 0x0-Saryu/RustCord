@@ -692,7 +692,7 @@ impl RustCord {
         let guild = ch.and_then(|c| c.guild_id).or(first.guild_id).and_then(|g| self.store.guilds.get(&g));
         let (title, sub) = match (ch, guild) {
             (Some(c), Some(g)) => (Store::channel_label(c), Some(g.guild.name.clone())),
-            (Some(c), None) => (Store::channel_label(c), None),
+            (Some(c), None) => (self.store.label(c), None),
             (None, Some(g)) => ("Unknown channel".to_string(), Some(g.guild.name.clone())),
             (None, None) => ("Unknown channel".to_string(), None),
         };
@@ -753,7 +753,7 @@ impl RustCord {
                 ui.set_width(ui.available_width() - 16.0);
                 let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
                 let p = ui.painter_at(row);
-                let name = p.text(pos2(row.left(), row.center().y), Align2::LEFT_CENTER, m.display_name(), crate::style::medium(16.0), self.name_color(m));
+                let name = p.text(pos2(row.left(), row.center().y), Align2::LEFT_CENTER, self.author_name(m), crate::style::medium(16.0), self.name_color(m));
                 p.text(pos2(name.right() + 4.0, row.center().y + 1.0), Align2::LEFT_CENTER, format_timestamp(&m.timestamp), crate::style::medium(12.0), t.text_muted);
                 if !m.content.is_empty() {
                     self.render_markdown_sized(ui, m, &m.content, 16.0, t.text_normal, actions);
@@ -790,7 +790,7 @@ impl RustCord {
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
-                    ui.label(bold(m.display_name()).size(15.0).color(t.header_primary));
+                    ui.label(bold(self.author_name(m)).size(15.0).color(t.header_primary));
                     ui.label(RichText::new(format_timestamp(&m.timestamp)).size(11.5).color(t.text_muted));
                 });
                 if !m.content.is_empty() {

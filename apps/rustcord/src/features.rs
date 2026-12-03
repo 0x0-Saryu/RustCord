@@ -280,6 +280,8 @@ pub enum ServerDialog {
     /// pronouns and bio (`None` until your server profile has loaded).
     Nickname { guild: Id, nick: String, pronouns: Option<String>, bio: Option<String> },
     LeaveServer { guild: Id },
+    /// The channel menu's "Delete Channel" confirmation.
+    DeleteChannel { channel: Id, category: bool },
 }
 
 /// What "Add a Server" asks Discord for (kept to send again after a captcha).
@@ -1053,9 +1055,15 @@ impl RustCord {
     pub fn destination_name(&self, channel: Id) -> String {
         match self.store.channels.get(&channel) {
             Some(c) if c.guild_id.is_some() => format!("#{}", crate::store::Store::channel_label(c)),
-            Some(c) => crate::store::Store::channel_label(c),
+            Some(c) => self.store.label(c),
             None => "channel".into(),
         }
+    }
+
+    /// Whether `channel`'s messages offer "Add Reaction" and the quick
+    /// reactions (see [`crate::store::Store::can_add_reactions`]).
+    pub fn can_add_reactions(&self, channel: Id) -> bool {
+        self.store.channels.get(&channel).is_none_or(|c| self.store.can_add_reactions(c))
     }
 
     /// Whether you may pin and unpin in `channel`: always in DMs and group
@@ -1266,7 +1274,8 @@ impl RustCord {
     /// Read a message aloud with the OS speech synthesizer.
     pub fn speak(&mut self, channel: Id, msg: Id) {
         let Some(m) = self.store.message(channel, msg) else { return };
-        let text = format!("{} said {}", m.display_name(), m.content);
+        let who = self.store.nick_in(None, Some(channel), m.author.id).unwrap_or_else(|| m.display_name().to_string());
+        let text = format!("{who} said {}", m.content);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

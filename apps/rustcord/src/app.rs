@@ -121,6 +121,13 @@ pub struct Toast {
     pub at: Instant,
 }
 
+/// What is being dragged on the server rail.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum RailDrag {
+    Server(Id),
+    Folder(u64),
+}
+
 pub struct RustCord {
     pub ctx: egui::Context,
     pub backend: Backend,
@@ -200,8 +207,8 @@ pub struct RustCord {
     pub compose: crate::features::ComposeTools,
     /// Channel or category being dragged in the channel list.
     pub channel_drag: Option<Id>,
-    /// Server being dragged on the server rail.
-    pub guild_drag: Option<Id>,
+    /// Server or folder being dragged on the server rail.
+    pub rail_drag: Option<RailDrag>,
     /// Server pages from the channel list header (Members, Server Boosts,
     /// Server Shop) and the Events popup.
     pub guild_pages: crate::ui::guild_pages::GuildPages,
@@ -272,6 +279,8 @@ pub struct RustCord {
     /// Discord's "Accept friend request?" about this person (a stranger's
     /// request: no mutual friends or small servers), while it is up.
     pub stranger_confirm: Option<Id>,
+    /// The "Add / Change Friend Nickname" dialog, while it is up.
+    pub friend_nickname: Option<crate::ui::friend_nickname::FriendNickname>,
     /// People with a friend-list change queued or on its way (see
     /// `backend::relationship_queue`): their buttons wait.
     pub relationship_busy: std::collections::HashSet<Id>,
@@ -338,6 +347,8 @@ pub struct RustCord {
     pub moderation: crate::ui::moderation::ModState,
     /// The server icon's right-click menu: server, where, frame it opened.
     pub guild_menu: Option<(Id, egui::Pos2, u64)>,
+    /// A server channel's right-click menu: (channel, where, frame opened).
+    pub channel_menu: Option<(Id, egui::Pos2, u64)>,
     /// A dialog opened from a server menu (Notification Settings, Privacy…).
     pub guild_dialog: Option<crate::ui::guild_menu::GuildDialog>,
     /// A dialog from the server menu / channel gear.
@@ -580,7 +591,7 @@ impl RustCord {
             full_profile: None,
             compose: Default::default(),
             channel_drag: None,
-            guild_drag: None,
+            rail_drag: None,
             guild_pages: Default::default(),
             pending_dm: None,
             audio: Default::default(),
@@ -617,6 +628,7 @@ impl RustCord {
             pins_opened: 0,
             pin_confirm: None,
             stranger_confirm: None,
+            friend_nickname: None,
             relationship_busy: Default::default(),
             dev_wave: None,
             threads_popout: None,
@@ -651,6 +663,7 @@ impl RustCord {
             server_menu: None,
             moderation: Default::default(),
             guild_menu: None,
+            channel_menu: None,
             guild_dialog: None,
             server_dialog: None,
             add_server: None,
@@ -1663,7 +1676,7 @@ impl RustCord {
                 // (Someone accepting your friend request: its text is your own note,
                 // so the alert says what happened instead.)
                 let text = if msg.kind == 67 { "Accepted your friend request.".to_string() } else { msg.content.clone() };
-                let alert = (pings && !ephemeral).then(|| (msg.guild_id, msg.author.display_name().to_string(), text));
+                let alert = (pings && !ephemeral).then(|| (msg.guild_id, self.store.nick_in(None, Some(channel), author).unwrap_or_else(|| msg.display_name().to_string()), text));
                 if let Some(c) = self.store.channels.get_mut(&channel).filter(|_| !ephemeral) {
                     c.last_message_id = Some(msg.id);
                 }
@@ -2037,6 +2050,16 @@ impl RustCord {
                         p.opened_frame += 5;
                     }
                 }
+            }
+            return;
+        }
+        // `friend-nickname:<part of a username>`: "Add / Change Friend Nickname"
+        // for that friend (use it with --demo: Save goes to the account).
+        if let Some(name) = dev.strip_prefix("friend-nickname:") {
+            let name = name.to_lowercase();
+            let friend = self.store.relationships.values().filter(|r| r.kind == 1).map(|r| r.id).find(|id| self.store.users.get(id).is_some_and(|u| u.username.to_lowercase().contains(&name)));
+            if let Some(id) = friend {
+                self.open_friend_nickname(id);
             }
             return;
         }
@@ -2799,7 +2822,8 @@ impl RustCord {
         let Some(m) = self.store.message(channel, msg) else { return };
         // Like Discord: replies ping the author, except when it's yourself.
         let mine = Some(m.author.id) == self.store.me_id();
-        self.reply = Some(ReplyTarget { channel, msg, author: m.display_name().to_string(), mention: !mine });
+        let author = self.store.nick_in(None, Some(channel), m.author.id).unwrap_or_else(|| m.display_name().to_string());
+        self.reply = Some(ReplyTarget { channel, msg, author, mention: !mine });
         self.ctx.memory_mut(|mem| mem.request_focus(egui::Id::new(("composer", channel.0))));
     }
 
@@ -3021,7 +3045,7 @@ impl RustCord {
             match (id_len > 0, tail[skip + id_len..].starts_with('>')) {
                 (true, true) => {
                     let id = tail[skip..skip + id_len].parse().ok().map(Id);
-                    let name = id.and_then(|id| self.store.users.get(&id)).map(|u| u.display_name().to_string());
+                    let name = id.and_then(|id| self.store.users.get(&id)).map(|u| self.store.name_in(guild, Some(channel), u));
                     body.push('@');
                     body.push_str(name.as_deref().unwrap_or(if skip > 0 && tail.starts_with('&') { "role" } else { "user" }));
                     rest = &tail[skip + id_len + 1..];

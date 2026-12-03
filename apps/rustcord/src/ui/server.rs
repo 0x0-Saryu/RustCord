@@ -393,6 +393,25 @@ impl RustCord {
                 });
                 done |= off;
             }
+            ServerDialog::DeleteChannel { channel, category } => {
+                let (channel, category) = (*channel, *category);
+                let Some(name) = self.store.channels.get(&channel).map(crate::store::Store::channel_label) else { return };
+                let (title, what) = if category { ("Delete Category", name) } else { ("Delete Channel", format!("#{name}")) };
+                let off = modal(ctx, &t, title, |ui| {
+                    ui.label(RichText::new(format!("Are you sure you want to delete {what}? This cannot be undone.")).color(t.text_normal));
+                    ui.add_space(16.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(Button::new(bold(title).color(Color32::WHITE)).fill(t.danger).rounding(6.0)).clicked() {
+                            self.backend.send(Command::DeleteChannel(channel));
+                            done = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            done = true;
+                        }
+                    });
+                });
+                done |= off;
+            }
         }
         if !done {
             self.server_dialog = Some(d);

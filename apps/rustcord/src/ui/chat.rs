@@ -108,7 +108,7 @@ fn code_fill() -> Color32 {
 /// Discord's system messages (joins, pins, boosts, thread and poll notices):
 /// an icon in the avatar gutter, one muted line with the time after it.
 fn is_system(m: &Message) -> bool {
-    !matches!(m.kind, 0 | 19 | 20 | 23 | 24) && (matches!(m.kind, 18 | 46 | FRIEND_REQUEST_ACCEPTED) || system_text(m).is_some())
+    !matches!(m.kind, 0 | 19 | 20 | 23 | 24) && (matches!(m.kind, 18 | 46 | FRIEND_REQUEST_ACCEPTED) || system_text(m, m.display_name()).is_some())
 }
 
 /// Discord's FRIEND_REQUEST_ACCEPTED message (type 67), the first thing in a
@@ -409,8 +409,8 @@ fn reply_placeholder(r: &Message) -> Option<&'static str> {
     Some(if r.attachments.is_empty() && r.embeds.is_empty() && !r.sticker_items.is_empty() { "Click to see sticker" } else { "Click to see attachment" })
 }
 
-fn system_text(m: &Message) -> Option<String> {
-    let who = m.display_name();
+/// `who` is the author as the channel names them (server or friend nickname).
+fn system_text(m: &Message, who: &str) -> Option<String> {
     Some(match m.kind {
         0 | 19 | 20 | 23 => return None,
         1 => format!("{who} added someone to the group."),
@@ -449,8 +449,7 @@ fn lasted(secs: i64) -> String {
 
 /// A DM call's line, and whether it is one you missed: "X started a call." while it
 /// runs, then "X started a call that lasted …" or "You missed a call from X that lasted …".
-fn call_text(m: &Message, me: Option<Id>) -> (String, bool) {
-    let who = m.display_name();
+fn call_text(m: &Message, who: &str, me: Option<Id>) -> (String, bool) {
     let seconds = m.call.as_ref().and_then(|c| c.ended_timestamp.as_deref()).and_then(|end| {
         let start = chrono::DateTime::parse_from_rfc3339(&m.timestamp).ok()?;
         let end = chrono::DateTime::parse_from_rfc3339(end).ok()?;
@@ -717,7 +716,7 @@ impl RustCord {
             return;
         };
         let Some(channel) = self.store.channels.get(&ch).cloned() else { return };
-        let name = Store::channel_label(&channel);
+        let name = self.store.label(&channel);
         self.message_select_input(ch);
 
         let (mut open_pins, mut toggle_members, mut do_search, mut toggle_profile) = (false, false, false, false);
@@ -1027,7 +1026,7 @@ impl RustCord {
     pub(super) fn voice_chat_panel(&mut self, ui: &mut Ui, ch: Id) -> bool {
         let t = self.theme.clone();
         let Some(channel) = self.store.channels.get(&ch).cloned() else { return true };
-        let name = Store::channel_label(&channel);
+        let name = self.store.label(&channel);
         let mut close = false;
         ui.painter().rect_filled(ui.max_rect(), 0.0, t.bg_primary);
         TopBottomPanel::top("vc_chat_header")
@@ -1104,7 +1103,7 @@ impl RustCord {
                         .iter()
                         .filter(|m| self.picked_msgs.1.contains(&m.id))
                         .map(|m| {
-                            let mut text = if m.content.is_empty() { system_text(m).unwrap_or_default() } else { m.content.clone() };
+                            let mut text = if m.content.is_empty() { system_text(m, &self.author_name(m)).unwrap_or_default() } else { m.content.clone() };
                             for a in &m.attachments {
                                 if !text.is_empty() {
                                     text.push('\n');
@@ -1476,7 +1475,7 @@ impl RustCord {
         let tag = format!("greet:{ch}");
         let busy = self.api_pending.contains(&tag);
         let error = self.api_results.get(&tag).and_then(|r| r.as_ref().err());
-        let name = if channel.recipients.is_empty() { "your mate".to_string() } else { Store::channel_label(channel) };
+        let name = if channel.recipients.is_empty() { "your mate".to_string() } else { self.store.label(channel) };
         let label = format!("Wave to {name}");
         let font = crate::style::medium(16.0);
         // Discord's "Play sticker animations": 0 always, 1 on hover, 2 never.
@@ -2004,8 +2003,10 @@ impl RustCord {
         let mut tools = Vec::new();
         let quick = self.quick_reactions(3);
         if live {
-            tools.extend(quick.iter().map(|e| Tool::React(e.as_str())));
-            tools.push(Tool::AddReaction);
+            if self.can_add_reactions(m.channel_id) {
+                tools.extend(quick.iter().map(|e| Tool::React(e.as_str())));
+                tools.push(Tool::AddReaction);
+            }
             tools.push(Tool::Reply);
             tools.push(Tool::Forward);
             if Some(m.author.id) == me {
@@ -2385,12 +2386,24 @@ impl RustCord {
         }
     }
 
-    /// Server nickname, else display name.
+    /// A system message's line ("X started a call.") and the author's name in it.
+    fn system_line(&self, m: &Message) -> Option<(String, String)> {
+        if matches!(m.kind, 0 | 19 | 20 | 23) {
+            return None;
+        }
+        let who = self.author_name(m);
+        let line = system_text(m, &who)?;
+        Some((if m.kind == 3 { call_text(m, &who, self.store.me_id()).0 } else { line }, who))
+    }
+
+    /// Server nickname in a server, friend nickname in a DM, else display name.
     pub(super) fn author_name(&self, m: &Message) -> String {
-        let nick = m.member.as_ref().and_then(|mem| mem.nick.clone()).or_else(|| {
-            self.guild_of(m).and_then(|g| self.store.members.get(&(g, m.author.id))).and_then(|i| i.nick.clone())
-        });
-        nick.unwrap_or_else(|| m.author.display_name().to_string())
+        m.member
+            .as_ref()
+            .and_then(|mem| mem.nick.clone())
+            .filter(|n| !n.is_empty())
+            .or_else(|| self.store.nick_in(self.guild_of(m), Some(m.channel_id), m.author.id))
+            .unwrap_or_else(|| m.author.display_name().to_string())
     }
 
     /// `<@id>`, `<#id>`, `<@&id>` and `<:emoji:id>` as Discord shows them in
@@ -2486,7 +2499,7 @@ impl RustCord {
             };
             if is_system(m) {
                 let (rect, _) = ui.allocate_exact_size(vec2(20.0, line), Sense::hover());
-                let kind = if m.kind == 3 && call_text(m, self.store.me_id()).1 { MISSED_CALL } else { m.kind };
+                let kind = if m.kind == 3 && call_text(m, "", self.store.me_id()).1 { MISSED_CALL } else { m.kind };
                 system_icon(ui, t, kind, rect);
             } else {
                 if super::COMPACT_AVATARS.load(std::sync::atomic::Ordering::Relaxed) {
@@ -2646,7 +2659,7 @@ impl RustCord {
             } else if system {
                 // The gutter icon, level with the 22 px line.
                 let (rect, _) = ui.allocate_exact_size(vec2(40.0, 22.0), Sense::hover());
-                let kind = if m.kind == 3 && call_text(m, self.store.me_id()).1 { MISSED_CALL } else { m.kind };
+                let kind = if m.kind == 3 && call_text(m, "", self.store.me_id()).1 { MISSED_CALL } else { m.kind };
                 system_icon(ui, t, kind, rect);
             } else {
                 let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::click());
@@ -2941,8 +2954,7 @@ impl RustCord {
                 self.rich_system_message(ui, m, actions);
             } else if m.kind == 6 {
                 self.pin_notice(ui, m, actions);
-            } else if let Some(sys) = system_text(m).map(|s| if m.kind == 3 { call_text(m, self.store.me_id()).0 } else { s }) {
-                let who = m.display_name().to_string();
+            } else if let Some((sys, who)) = self.system_line(m) {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     match sys.strip_prefix(&who) {
@@ -3115,7 +3127,7 @@ impl RustCord {
                 // the pointer is over the row.
                 let row_id = egui::Id::new(("reactions_row", m.id.0));
                 let was: Option<Rect> = ui.ctx().data(|d| d.get_temp(row_id));
-                if was.is_some_and(|r| ui.rect_contains_pointer(r.expand(2.0))) && self.context_menu.is_none() {
+                if was.is_some_and(|r| ui.rect_contains_pointer(r.expand(2.0))) && self.context_menu.is_none() && self.can_add_reactions(m.channel_id) {
                     let (r, b) = ui.allocate_exact_size(vec2(26.0, 30.0), Sense::click());
                     ui.painter().text(r.center(), Align2::CENTER_CENTER, icon::EMOJI, icon_font(16.0), if b.hovered() { t.interactive_hover } else { t.interactive_normal });
                     if b.on_hover_cursor(CursorIcon::PointingHand).on_hover_text("Add Reaction").clicked() {
@@ -3363,12 +3375,13 @@ impl RustCord {
         widest
     }
 
+    /// A mentioned user as this channel names them.
     fn user_name(&self, m: &Message, id: Id) -> String {
         m.mentions
             .iter()
             .find(|u| u.id == id)
             .or_else(|| self.store.users.get(&id))
-            .map(|u| u.display_name().to_string())
+            .map(|u| self.store.name_in(self.guild_of(m), Some(m.channel_id), u))
             .unwrap_or_else(|| "unknown-user".into())
     }
 
@@ -4273,6 +4286,7 @@ impl RustCord {
         let mine = Some(m.author.id) == self.store.me_id();
         let live = !m.meta.deleted && !m.meta.pending && !m.meta.failed;
         let can_pin = self.can_pin(cm.channel);
+        let can_react = self.can_add_reactions(cm.channel);
         // Moderators (Manage Messages in the channel) delete anyone's messages.
         const MANAGE_MESSAGES: u64 = 1 << 13;
         let moderates = self.store.channels.get(&cm.channel).and_then(|c| Some((c.guild_id?, self.store.channel_perms(c)))).is_some_and(|(g, p)| match p {
@@ -4319,25 +4333,28 @@ impl RustCord {
                         ui.set_width(204.0);
                         ui.spacing_mut().item_spacing.y = 1.0;
                         if live {
-                            // Frequently used reactions.
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 6.0;
-                                for e in &quick {
-                                    let (r, b) = ui.allocate_exact_size(vec2(46.5, 44.0), Sense::click());
-                                    ui.painter().rect_filled(r, 8.0, if b.hovered() { t.bg_hover } else { t.bg_secondary });
-                                    let s = if b.hovered() { 26.0 } else { 24.0 };
-                                    egui::Image::new(twemoji_url(e)).paint_at(ui, Rect::from_center_size(r.center(), vec2(s, s)));
-                                    if b.clicked() {
-                                        choice = Some(Choice::React(e.clone()));
+                            // Frequently used reactions and "Add Reaction", where you
+                            // may add new ones (Discord leaves both out elsewhere).
+                            if can_react {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    for e in &quick {
+                                        let (r, b) = ui.allocate_exact_size(vec2(46.5, 44.0), Sense::click());
+                                        ui.painter().rect_filled(r, 8.0, if b.hovered() { t.bg_hover } else { t.bg_secondary });
+                                        let s = if b.hovered() { 26.0 } else { 24.0 };
+                                        egui::Image::new(twemoji_url(e)).paint_at(ui, Rect::from_center_size(r.center(), vec2(s, s)));
+                                        if b.clicked() {
+                                            choice = Some(Choice::React(e.clone()));
+                                        }
                                     }
+                                });
+                                ui.add_space(6.0);
+                                let r = menu_row(ui, &t, icon::EMOJI, "Add Reaction", false, true);
+                                if r.clicked() {
+                                    choice = Some(Choice::AddReaction(r.rect.right_top()));
                                 }
-                            });
-                            ui.add_space(6.0);
-                            let r = menu_row(ui, &t, icon::EMOJI, "Add Reaction", false, true);
-                            if r.clicked() {
-                                choice = Some(Choice::AddReaction(r.rect.right_top()));
+                                menu_separator(ui, &t);
                             }
-                            menu_separator(ui, &t);
                             if mine && menu_row(ui, &t, icon::EDIT, "Edit Message", false, false).clicked() {
                                 choice = Some(Choice::Edit);
                             }
@@ -4484,7 +4501,7 @@ impl RustCord {
                 let dm = self.store.channels.get(&m.channel_id).filter(|c| c.kind == channel_kind::DM);
                 let other = dm.and_then(|c| c.recipients.first()).cloned().or_else(|| (!mine).then(|| m.author.clone()));
                 let name = match (dm, &other) {
-                    (Some(c), _) => Store::channel_label(c),
+                    (Some(c), _) => self.store.label(c),
                     (None, Some(u)) => u.display_name().to_string(),
                     (None, None) => "Someone".to_string(),
                 };

@@ -9,7 +9,7 @@ use super::motion::{self, Motion};
 use super::profile_theme as theme;
 use super::{paint_avatar, paint_status_dot, status_label};
 use crate::app::RustCord;
-use crate::store::{ChannelRow, Store};
+use crate::store::ChannelRow;
 use crate::style::{bold, icon, icon_font, overlay};
 use discord::model::{channel_kind, Id, Message, User};
 use discord::settings_proto::CustomStatus;
@@ -3851,7 +3851,7 @@ impl RustCord {
         for id in self.store.dm_list() {
             if let Some(c) = self.store.channels.get(&id) {
                 let avatar = (c.kind == channel_kind::DM).then(|| c.recipients.first().map(|u| u.avatar_or_default(64))).flatten();
-                items.push((Store::channel_label(c), "Direct Message".into(), avatar, SwitchTo::Channel(id)));
+                items.push((self.store.label(c), "Direct Message".into(), avatar, SwitchTo::Channel(id)));
             }
         }
         for r in self.store.relationships.values().filter(|r| r.kind == 1) {

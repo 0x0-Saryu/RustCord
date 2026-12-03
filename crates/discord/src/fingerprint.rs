@@ -13,10 +13,12 @@
 //! What this is not: a disguise. It names the client the way the web client
 //! names itself and nothing more. The web client's integrity fields
 //! (`has_client_mods`, `launch_signature`, its launch ID) and its telemetry
-//! are deliberately not imitated, and the connection itself (TLS and HTTP/2
-//! as Windows makes them, not as Chrome does) is RustCord's own, so Discord
-//! can tell RustCord from its own client if it looks. Keep it that way: the
-//! values below are read from the live web client, never invented.
+//! (the analytics `client_heartbeat_session_id`, and `client_app_state`:
+//! whether the window is focused) are deliberately not imitated, and the
+//! connection itself (TLS and HTTP/2 as Windows makes them, not as Chrome
+//! does) is RustCord's own, so Discord can tell RustCord from its own client
+//! if it looks. Keep it that way: the values below are read from the live
+//! web client, never invented.
 //!
 //! A stale identity stands out too: Discord ships a new web build every day
 //! or two, and a client still claiming last month's build is a custom one.
@@ -35,13 +37,16 @@ const CHROME_MAJOR: u32 = 156;
 /// Safari version advertised on macOS.
 const SAFARI_VERSION: &str = "18.5";
 /// Build number of the official web client when no newer one has been
-/// looked up (the stable web client's on 2026-11-22).
-pub const CLIENT_BUILD_NUMBER: u64 = 678_976;
+/// looked up (the stable web client's on 2026-12-03).
+pub const CLIENT_BUILD_NUMBER: u64 = 685_495;
 /// What IDENTIFY says this client can read (`capabilities`), as the web
 /// client sends it (2026-11-27). What each bit asks for, and what RustCord
 /// does with it, is listed in [`crate::gateway`].
 pub const CAPABILITIES: u64 = 1_767_421;
 pub const LOCALE: &str = "en-US";
+/// `X-Debug-Options`: the web client's developer options that are on, and
+/// out of the box that is only the bug reporter (2026-12-03).
+pub const DEBUG_OPTIONS: &str = "bugReporterEnabled";
 pub const ACCEPT_LANGUAGE: &str = "en-US,en;q=0.9";
 
 /// Newer values found at startup (0: use the constants).
@@ -241,9 +246,9 @@ mod tests {
         let html = r#"<script src="/assets/fast-connect.2acbe61f.js"></script><script defer src="/assets/sentry.f0c1db4720a1a128.js"></script>"#;
         assert_eq!(asset_path(html, "sentry."), Some("/assets/sentry.f0c1db4720a1a128.js"));
         assert_eq!(asset_path(r#"src="/assets/sentry.x.js?a=<b>""#, "sentry."), None);
-        let js = r#"allowUrls:[/discord\.com/]}),a.NA("buildNumber","681625"),a.NA("builtAt","1795681177399")"#;
-        assert_eq!(build_number_in(js), Some(681_625));
-        assert!(plausible_build(681_625));
+        let js = r#"allowUrls:[/discord\.com/,/betterdiscord:\/\//]}),a.NA("buildNumber","685495"),a.NA("builtAt",String("1796285950288"#;
+        assert_eq!(build_number_in(js), Some(685_495));
+        assert!(plausible_build(CLIENT_BUILD_NUMBER + 1));
         assert!(!plausible_build(1) && !plausible_build(u64::MAX));
     }
 

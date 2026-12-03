@@ -169,7 +169,7 @@ impl RustCord {
         let place = guild
             .and_then(|g| self.store.guilds.get(&g))
             .map(|g| g.guild.name.clone())
-            .or_else(|| channel.as_ref().map(crate::store::Store::channel_label))
+            .or_else(|| channel.as_ref().map(|c| self.store.label(c)))
             .unwrap_or_default();
         let mut close = false;
         // Escape: an open dropdown first, then the settings view, then the modal.
@@ -233,7 +233,7 @@ impl RustCord {
             if let Some(c) = &channel {
                 let glyph = super::channel_icon(c.kind);
                 p.text(pos2(lead.right() + 14.0, sub_y), Align2::CENTER_CENTER, glyph, icon_font(16.0), t.interactive_normal);
-                line(&p, pos2(lead.right() + 24.0, sub_y), Align2::LEFT_CENTER, &crate::store::Store::channel_label(c), FontId::proportional(16.0), t.interactive_normal, (rect.right() - PAD - lead.right() - 24.0).max(40.0));
+                line(&p, pos2(lead.right() + 24.0, sub_y), Align2::LEFT_CENTER, &self.store.label(c), FontId::proportional(16.0), t.interactive_normal, (rect.right() - PAD - lead.right() - 24.0).max(40.0));
             }
 
             // Search.

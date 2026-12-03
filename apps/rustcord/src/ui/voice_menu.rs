@@ -786,33 +786,11 @@ impl RustCord {
                     close = true;
                 }
                 Act::MuteChannel(ch, until) => {
-                    if let Some(g) = self.store.channels.get(&ch).and_then(|c| c.guild_id) {
-                        let over = match until {
-                            None => {
-                                self.store.muted_channels.remove(&ch);
-                                serde_json::json!({ "muted": false })
-                            }
-                            Some(secs) => {
-                                self.store.muted_channels.insert(ch);
-                                let end = (secs > 0).then(|| (chrono::Utc::now() + chrono::Duration::seconds(secs)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
-                                serde_json::json!({ "muted": true, "mute_config": { "selected_time_window": secs, "end_time": end } })
-                            }
-                        };
-                        let patch = serde_json::json!({ "channel_overrides": { ch.to_string(): over } });
-                        self.backend.send(crate::backend::Command::GuildSettings { guild: g, patch });
-                    }
+                    self.mute_channel(ch, until);
                     close = true;
                 }
                 Act::ChannelNotify(ch, n) => {
-                    if let Some(g) = self.store.channels.get(&ch).and_then(|c| c.guild_id) {
-                        if n == 3 {
-                            self.store.channel_notify.remove(&ch);
-                        } else {
-                            self.store.channel_notify.insert(ch, n);
-                        }
-                        let patch = serde_json::json!({ "channel_overrides": { ch.to_string(): { "message_notifications": n } } });
-                        self.backend.send(crate::backend::Command::GuildSettings { guild: g, patch });
-                    }
+                    self.set_channel_notify(ch, n);
                     close = true;
                 }
             }

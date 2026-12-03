@@ -22,8 +22,8 @@ const MODERATE_MEMBERS: u64 = 1 << 40;
 /// Discord shows Security Actions to these (any of them).
 pub(super) const INCIDENT_PERMS: u64 = permissions::ADMINISTRATOR | permissions::MANAGE_GUILD | BAN_MEMBERS | KICK_MEMBERS | MODERATE_MEMBERS;
 
-/// Server mute lengths (seconds; -1 = until turned back on).
-const MUTE_TIMES: [(i64, &str); 6] = [
+/// Mute lengths for servers and channels (seconds; -1 = until turned back on).
+pub(super) const MUTE_TIMES: [(i64, &str); 6] = [
     (900, "For 15 Minutes"),
     (3600, "For 1 Hour"),
     (10800, "For 3 Hours"),
@@ -89,16 +89,17 @@ pub enum GuildDialog {
     ActiveThreads { guild: Id },
 }
 
-/// A menu row; submenus open beside their row while hovered.
-enum Row {
-    Item { glyph: Option<&'static str>, label: String, sub: Option<String>, act: GuildAct, danger: bool, enabled: bool },
-    Check { glyph: Option<&'static str>, label: String, on: bool, act: GuildAct },
-    Radio { label: String, on: bool, act: GuildAct },
-    Sub { glyph: Option<&'static str>, label: String, sub: Option<String>, rows: Vec<Row> },
+/// A menu row (the server and channel menus share them); submenus open
+/// beside their row while hovered. `sub` is a muted second line.
+pub(super) enum Row<A = GuildAct> {
+    Item { glyph: Option<&'static str>, label: String, sub: Option<String>, act: A, danger: bool, enabled: bool },
+    Check { glyph: Option<&'static str>, label: String, on: bool, act: A },
+    Radio { label: String, sub: Option<String>, on: bool, act: A },
+    Sub { glyph: Option<&'static str>, label: String, sub: Option<String>, rows: Vec<Row<A>> },
     Sep,
 }
 
-fn item(glyph: Option<&'static str>, label: &str, act: GuildAct) -> Row {
+pub(super) fn item<A>(glyph: Option<&'static str>, label: &str, act: A) -> Row<A> {
     Row::Item { glyph, label: label.into(), sub: None, act, danger: false, enabled: true }
 }
 
@@ -130,6 +131,7 @@ impl RustCord {
     /// Right-click on a server icon.
     pub fn open_guild_menu(&mut self, guild: Id, at: Pos2) {
         self.server_menu = None;
+        self.channel_menu = None;
         self.guild_menu = Some((guild, at, self.ctx.cumulative_pass_nr()));
         self.ctx.data_mut(|d| d.remove::<Vec<usize>>(sub_path_id()));
     }
@@ -357,6 +359,18 @@ impl RustCord {
         }
     }
 
+    /// Move a server folder in your server list (dragged on the rail) and save the list.
+    pub fn move_folder(&mut self, folder: u64, to: GuildMove) {
+        match self.account_proto.move_folder(folder, to) {
+            Ok(Some(patch)) => {
+                self.store.folders = self.account_proto.folders();
+                self.api("gm:move", Method::PATCH, "/users/@me/settings-proto/1", Some(json!({ "settings": patch })));
+            }
+            Ok(None) => {}
+            Err(_) => self.toast("Couldn't read your server list to move this folder.", true),
+        }
+    }
+
     /// "Mark as Read": every unread channel and thread of the server, in one
     /// bulk ack like Discord's.
     pub fn mark_guild_read(&mut self, g: Id) {
@@ -433,6 +447,7 @@ impl RustCord {
     /// The dialogs opened from the server menus (called every frame).
     pub fn guild_dialog_ui(&mut self, ctx: &egui::Context) {
         self.guild_menu_ui(ctx);
+        self.channel_menu_ui(ctx);
         for tag in ["gm:move", "gm:ack", "gm:privacy", "gm:raid", "gm:incident", "pp:save"] {
             match self.api_take(tag) {
                 Some(Err(e)) => self.toast(format!("{}: {e}", failure(tag)), true),
@@ -853,7 +868,7 @@ impl RustCord {
 
 // ---- drawing ---------------------------------------------------------------------------
 
-fn sub_path_id() -> egui::Id {
+pub(super) fn sub_path_id() -> egui::Id {
     egui::Id::new("guild_menu_sub_path")
 }
 
@@ -873,7 +888,7 @@ fn dialog_guild(d: &GuildDialog) -> Id {
 
 fn failure(tag: &str) -> &'static str {
     match tag {
-        "gm:move" => "Couldn't move the server",
+        "gm:move" => "Couldn't save your server list",
         "gm:ack" => "Couldn't mark the server as read",
         "gm:privacy" => "Couldn't save the privacy setting",
         "gm:raid" => "Couldn't report the raid",
@@ -882,7 +897,7 @@ fn failure(tag: &str) -> &'static str {
     }
 }
 
-fn level_label(level: u8) -> &'static str {
+pub(super) fn level_label(level: u8) -> &'static str {
     match level {
         1 => "Only @mentions",
         2 => "Nothing",
@@ -899,7 +914,7 @@ fn hours_label(h: u32) -> String {
 }
 
 /// "Muted until 21:30" (today) or "Muted until 24/11/2026, 21:30".
-fn mute_until_label(end: &str) -> Option<String> {
+pub(super) fn mute_until_label(end: &str) -> Option<String> {
     let end = chrono::DateTime::parse_from_rfc3339(end).ok()?.with_timezone(&chrono::Local);
     let when = if end.date_naive() == chrono::Local::now().date_naive() { end.format("%H:%M").to_string() } else { end.format("%d/%m/%Y, %H:%M").to_string() };
     Some(format!("Muted until {when}"))
@@ -919,7 +934,7 @@ fn override_label(c: &discord::model::Channel) -> String {
 fn notify_rows(n: &GuildNotify, level: u8) -> Vec<Row> {
     let mut rows: Vec<Row> = [(0u8, "All Messages"), (1, "Only @mentions"), (2, "Nothing")]
         .iter()
-        .map(|(v, l)| Row::Radio { label: (*l).into(), on: level == *v, act: GuildAct::Notify(*v) })
+        .map(|(v, l)| Row::Radio { label: (*l).into(), sub: None, on: level == *v, act: GuildAct::Notify(*v) })
         .collect();
     rows.push(Row::Sep);
     rows.push(Row::Check { glyph: None, label: "Suppress @everyone and @here".into(), on: n.suppress_everyone, act: GuildAct::SuppressEveryone });
@@ -935,7 +950,7 @@ fn notify_rows(n: &GuildNotify, level: u8) -> Vec<Row> {
 /// `level` is its depth; `rects` collects every menu's rect so a click
 /// outside all of them closes the menu.
 #[allow(clippy::too_many_arguments)]
-fn draw_menu(ctx: &egui::Context, t: &Theme, id: egui::Id, at: Pos2, rows: &[Row], level: usize, picked: &mut Option<GuildAct>, rects: &mut Vec<Rect>) {
+pub(super) fn draw_menu<A: Copy>(ctx: &egui::Context, t: &Theme, id: egui::Id, at: Pos2, rows: &[Row<A>], level: usize, picked: &mut Option<A>, rects: &mut Vec<Rect>) {
     let mut path: Vec<usize> = ctx.data(|d| d.get_temp(sub_path_id())).unwrap_or_default();
     let mut open_sub: Option<(usize, Rect)> = None;
     let mut hovered_row: Option<usize> = None;
@@ -969,8 +984,11 @@ fn draw_menu(ctx: &egui::Context, t: &Theme, id: egui::Id, at: Pos2, rows: &[Row
                             *picked = Some(*act);
                         }
                     }
-                    Row::Radio { label, on, act } => {
-                        let resp = super::ctx_row(ui, t, None, label, None, false, true);
+                    Row::Radio { label, sub, on, act } => {
+                        let resp = match sub {
+                            Some(s) => sub_row(ui, t, None, label, s, None, true),
+                            None => super::ctx_row(ui, t, None, label, None, false, true),
+                        };
                         paint_radio(ui, t, pos2(resp.rect.right() - 18.0, resp.rect.center().y), *on);
                         if resp.hovered() {
                             hovered_row = Some(i);
@@ -1022,7 +1040,7 @@ fn draw_menu(ctx: &egui::Context, t: &Theme, id: egui::Id, at: Pos2, rows: &[Row
 
 /// Like Discord's menus: as wide as the longest row (188-320 px), counting
 /// its icon and the checkbox, radio or arrow on the right.
-fn menu_width(ctx: &egui::Context, rows: &[Row]) -> f32 {
+fn menu_width<A>(ctx: &egui::Context, rows: &[Row<A>]) -> f32 {
     let text = |label: &str| ctx.fonts(|f| f.layout_no_wrap(label.to_string(), crate::style::medium(14.0), Color32::WHITE).size().x);
     let widest = rows
         .iter()

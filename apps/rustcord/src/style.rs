@@ -800,11 +800,31 @@ pub fn install_fonts(ctx: &egui::Context) {
             ("segoe-symbol", "C:\\Windows\\Fonts\\seguisym.ttf", false),
             ("segoe-emoji", "C:\\Windows\\Fonts\\seguiemj.ttf", false),
             // Other scripts and the decorative characters servers put in
-            // channel names (・ ┃ ꒰ ୨ etc.); without these they show as boxes.
-            // Kept to the essentials: every font here stays in RAM. Yu Gothic
-            // covers Japanese and most Chinese characters.
+            // channel and server names (・ ┃ ꒰ ୨ ᐢ ꕤ ༺ 𓍯 etc.); without these
+            // they show as boxes. The files are mapped, not read: only the
+            // pages a lookup touches are loaded, and those stay Windows' file
+            // cache rather than RustCord's own memory (a font's hinter is only
+            // made once it draws a glyph). Yu Gothic covers Japanese and most
+            // Chinese characters; the fonts after Malgun (Korean) are asked,
+            // in this order, for whatever the ones before them lack.
             ("yu-gothic", "C:\\Windows\\Fonts\\YuGothR.ttc", false),
             ("malgun", "C:\\Windows\\Fonts\\malgun.ttf", false),
+            // Yi (꒰ ꒱ ꒷) and ﹏.
+            ("microsoft-yi-baiti", "C:\\Windows\\Fonts\\msyi.ttf", false),
+            // Canadian syllabics (ᐢ ᐟ ᘏ) and Cherokee.
+            ("gadugi", "C:\\Windows\\Fonts\\gadugi.ttf", false),
+            // Vai (ꕤ ꔫ), N'Ko, Ethiopic, Tifinagh.
+            ("ebrima", "C:\\Windows\\Fonts\\ebrima.ttf", false),
+            // Historic scripts (𓍯 𐭩), the Bamum supplement (𖦹), Syriac marks.
+            ("segoe-ui-historic", "C:\\Windows\\Fonts\\seguihis.ttf", false),
+            // Indian scripts beyond the digits Segoe UI has (ৎ ൃ).
+            ("nirmala", "C:\\Windows\\Fonts\\Nirmala.ttc", false),
+            // Tibetan (༄ ༺ ༻), Tai Le (ᥴ), Mongolian (ᡣ).
+            ("himalaya", "C:\\Windows\\Fonts\\himalaya.ttf", false),
+            ("tai-le", "C:\\Windows\\Fonts\\taile.ttf", false),
+            ("mongolian-baiti", "C:\\Windows\\Fonts\\monbaiti.ttf", false),
+            // Windows 11's catch-all for the rest (𐙚 ᭡ ꪆ ᰔ ᯓ 𖹭); Windows 10 lacks it.
+            ("sans-serif-collection", "C:\\Windows\\Fonts\\SansSerifCollection.ttf", false),
         ]
     } else if cfg!(target_os = "linux") {
         // Symbols and other scripts, where each distribution keeps them
@@ -1122,6 +1142,23 @@ mod tests {
     use eframe::egui::epaint::text::{FontData, FontDefinitions, LayoutJob, LayoutSection, TextFormat};
     use eframe::egui::epaint::Fonts;
     use eframe::egui::{FontFamily, FontId};
+
+    /// The decorative characters servers put in their names (issue #3) have a
+    /// font: Yi, Canadian syllabics, Vai, Tibetan, Bengali, historic scripts,
+    /// and Windows 11's catch-all for the rest.
+    #[cfg(windows)]
+    #[test]
+    fn decorative_characters_have_a_font() {
+        let ctx = eframe::egui::Context::default();
+        super::install_fonts(&ctx);
+        let _ = ctx.run(Default::default(), |_| {});
+        let mut chars = String::from("꒰꒱꒷୨୧⊹⋆⟡ᐢᐟᘏꕤꔫ༄༺༻ৎ𓍯𐭩﹏・┃");
+        if std::path::Path::new(r"C:\Windows\Fonts\SansSerifCollection.ttf").exists() {
+            chars.push_str("𐙚᭡ꪆᰔᯓ");
+        }
+        let missing: String = chars.chars().filter(|c| !ctx.fonts(|f| f.has_glyph(&FontId::proportional(16.0), *c))).collect();
+        assert!(missing.is_empty(), "no font for {missing}");
+    }
 
     /// Hinting makes letters a whole number of pixels tall, as Chrome draws
     /// Discord's text: the x-height at 16 px is 8 px (7.52 px unhinted).

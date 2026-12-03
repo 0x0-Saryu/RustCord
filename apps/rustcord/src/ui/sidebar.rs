@@ -1,7 +1,7 @@
 //! Server bar (folders, badges), channel list, Home (Friends + DMs) and the user panel.
 
 use super::{acronym, paint_avatar, paint_status_dot};
-use crate::app::{ConnState, RustCord};
+use crate::app::{ConnState, RailDrag, RustCord};
 use crate::store::{ChannelRow, Store};
 use crate::style::{bold, icon, icon_font, overlay, Theme};
 use discord::model::{channel_kind, Id};
@@ -258,7 +258,7 @@ fn rail_button(ui: &mut Ui, t: &Theme, svg: &'static [u8], key: &str) -> Respons
 
 /// Collapsed folder: a tinted tile with up to four mini server icons.
 fn folder_tile(ui: &mut Ui, t: &Theme, color: Color32, icons: &[(Option<String>, String)], unread: bool, mentions: u32) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(72.0, 48.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(72.0, 48.0), Sense::click_and_drag());
     let tile = Rect::from_min_size(pos2(rect.center().x - 20.0, rect.top()), vec2(40.0, 40.0));
     super::fill_squircle(ui.painter(), tile, color.gamma_multiply(0.4));
     let mini_px = super::cdn_size(15.0 * ui.ctx().pixels_per_point());
@@ -443,9 +443,12 @@ impl RustCord {
         let mut guild_menu_at: Option<(Id, egui::Pos2)> = None;
         // Dragging a server to move it: each icon's place, for the drop.
         let mut drops: Vec<(Rect, RailDrop)> = Vec::new();
-        let mut drag_start: Option<Id> = None;
-        // No tooltips while a server is being dragged.
-        let dragging = self.guild_drag.is_some();
+        // Each folder's rows and what it looks like there (its tile, or the open
+        // folder's background), for dragging a folder.
+        let mut spans: Vec<(Rect, Rect, u64)> = Vec::new();
+        let mut drag_start: Option<RailDrag> = None;
+        // No tooltips while a server or folder is being dragged.
+        let dragging = self.rail_drag.is_some();
 
         // Layout: folders from settings-proto if we have them, else READY order.
         let mut layout: Vec<(Option<u64>, Option<String>, Option<u32>, Vec<Id>)> = self
@@ -467,9 +470,11 @@ impl RustCord {
         // Icons that carry a mention badge (for Discord's red "NEW" pill when
         // one is scrolled out of view).
         let mut mention_rects: Vec<Rect> = Vec::new();
+        // No drag-to-scroll (Discord's rail has none): a drag moves a server or folder.
         let scroll = ScrollArea::vertical()
             .scroll_bar_visibility(ScrollBarVisibility::AlwaysHidden)
             .auto_shrink([false, false])
+            .drag_to_scroll(false)
             .max_height(list_h)
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -496,7 +501,7 @@ impl RustCord {
                 // DMs with unread mentions, newest first, each with its count.
                 for id in self.store.dm_list().into_iter().filter(|c| self.store.mentions(*c) > 0) {
                     let Some(c) = self.store.channels.get(&id) else { continue };
-                    let name = Store::channel_label(c);
+                    let name = self.store.label(c);
                     let r = server_icon(
                         ui,
                         &t,
@@ -566,7 +571,7 @@ impl RustCord {
                             let r = r.interact(Sense::drag());
                             drops.push((r.rect, RailDrop::Server(*g)));
                             if drag_began(ui, &r) {
-                                drag_start = Some(*g);
+                                drag_start = Some(RailDrag::Server(*g));
                             }
                             let rows = if r.hovered() { voice_tip_rows(&self.store, *g) } else { Vec::new() };
                             let r = if dragging { r } else { rail_tip_rows(r, &t, &gname, &rows) };
@@ -589,14 +594,18 @@ impl RustCord {
                     let mentions: u32 = ids.iter().map(|g| self.store.guild_mentions(*g)).sum();
                     if expanded {
                         let top = ui.cursor().top();
-                        let (rect, r) = ui.allocate_exact_size(vec2(72.0, 48.0), Sense::click());
+                        let (rect, r) = ui.allocate_exact_size(vec2(72.0, 48.0), Sense::click_and_drag());
                         let header = Rect::from_min_size(pos2(rect.center().x - 20.0, rect.top()), vec2(40.0, 40.0));
                         let bg_idx = ui.painter().add(egui::Shape::Noop);
                         ui.painter().text(header.center(), Align2::CENTER_CENTER, icon::FOLDER, icon_font(22.0), fcolor);
                         if let Some(first) = ids.first() {
                             drops.push((r.rect, RailDrop::FolderHeader(fid, *first)));
                         }
-                        if rail_tip(r, &t, &fname).clicked() {
+                        if drag_began(ui, &r) {
+                            drag_start = Some(RailDrag::Folder(fid));
+                        }
+                        let r = if dragging { r } else { rail_tip(r, &t, &fname) };
+                        if r.clicked() {
                             toggle_folder = Some(fid);
                         }
                         for g in ids {
@@ -619,7 +628,7 @@ impl RustCord {
                             let r = r.interact(Sense::drag());
                             drops.push((r.rect, RailDrop::Server(*g)));
                             if drag_began(ui, &r) {
-                                drag_start = Some(*g);
+                                drag_start = Some(RailDrag::Server(*g));
                             }
                             let rows = if r.hovered() { voice_tip_rows(&self.store, *g) } else { Vec::new() };
                             let r = if dragging { r } else { rail_tip_rows(r, &t, &gname, &rows) };
@@ -634,6 +643,7 @@ impl RustCord {
                         // Icons are flush with each row's top, 8 px gap below.
                         let bg = Rect::from_min_max(pos2(rect.center().x - 24.0, top - 4.0), pos2(rect.center().x + 24.0, bottom - 4.0));
                         ui.painter().set(bg_idx, egui::Shape::rect_filled(bg, 16.0, fcolor.gamma_multiply(0.18)));
+                        spans.push((Rect::from_x_y_ranges(rect.x_range(), top..=bottom), bg, fid));
                     } else {
                         let icons: Vec<_> = ids.iter().map(|g| icon_for(&self.store, *g)).collect();
                         let r = folder_tile(ui, &t, fcolor, &icons, unread, mentions);
@@ -641,7 +651,12 @@ impl RustCord {
                             mention_rects.push(r.rect);
                         }
                         drops.push((r.rect, RailDrop::Folder(fid)));
-                        if rail_tip(r, &t, &fname).clicked() {
+                        spans.push((r.rect, Rect::from_min_size(pos2(r.rect.center().x - 20.0, r.rect.top()), vec2(40.0, 40.0)), fid));
+                        if drag_began(ui, &r) {
+                            drag_start = Some(RailDrag::Folder(fid));
+                        }
+                        let r = if dragging { r } else { rail_tip(r, &t, &fname) };
+                        if r.clicked() {
                             toggle_folder = Some(fid);
                         }
                     }
@@ -682,10 +697,10 @@ impl RustCord {
                 jump = Some(y - view.center().y + 20.0);
             }
         }
-        if let Some(g) = drag_start.filter(|_| self.guild_drag.is_none()) {
-            self.guild_drag = Some(g);
+        if let Some(d) = drag_start.filter(|_| self.rail_drag.is_none()) {
+            self.rail_drag = Some(d);
         }
-        if let Some(dy) = self.guild_drag_ui(ui, &drops, view, &t) {
+        if let Some(dy) = self.rail_drag_ui(ui, &drops, &spans, view, &t) {
             jump = Some(jump.unwrap_or(0.0) + dy);
         }
         if let Some(dy) = jump {
@@ -714,33 +729,43 @@ impl RustCord {
         }
     }
 
-    /// While a server is dragged on the rail: its icon follows the pointer, a line shows
-    /// where it lands (or the folder it drops into lights up), and releasing it saves the
-    /// new order to your account. Esc or a release off the rail cancels. Returns how far to
-    /// scroll the rail when the pointer is held near its top or bottom edge.
-    fn guild_drag_ui(&mut self, ui: &mut Ui, drops: &[(Rect, RailDrop)], view: Rect, t: &Theme) -> Option<f32> {
+    /// While a server or folder is dragged on the rail: it follows the pointer, a line
+    /// shows where it lands (or the folder a server drops into lights up), and releasing
+    /// it saves the new order to your account. Esc or a release off the rail cancels.
+    /// Returns how far to scroll the rail when the pointer is held near its top or
+    /// bottom edge.
+    fn rail_drag_ui(&mut self, ui: &mut Ui, drops: &[(Rect, RailDrop)], spans: &[(Rect, Rect, u64)], view: Rect, t: &Theme) -> Option<f32> {
         use discord::settings_proto::GuildMove;
-        let dragged = self.guild_drag?;
-        let Some(guild) = self.store.guilds.get(&dragged) else {
-            self.guild_drag = None;
+        let dragged = self.rail_drag?;
+        // What follows the pointer: the server's icon, or the folder's tile.
+        let ghost = match dragged {
+            RailDrag::Server(g) => self.store.guilds.get(&g).map(|gs| {
+                let url = gs.guild.icon_url(super::cdn_size(40.0 * ui.ctx().pixels_per_point()));
+                (url, acronym(&gs.guild.name), None)
+            }),
+            RailDrag::Folder(f) => self.store.folders.iter().find(|x| x.id == Some(f)).map(|x| {
+                let color = x.color.map(|c| Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)).unwrap_or(t.accent);
+                (None, String::new(), Some(color))
+            }),
+        };
+        let Some((url, label, folder_color)) = ghost else {
+            self.rail_drag = None;
             return None;
         };
-        let (url, name) = (guild.guild.icon_url(super::cdn_size(40.0 * ui.ctx().pixels_per_point())), guild.guild.name.clone());
         let (pos, down, escape) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.primary_down(), i.key_pressed(egui::Key::Escape)));
         let Some(pos) = pos.filter(|_| !escape) else {
-            self.guild_drag = None;
+            self.rail_drag = None;
             return None;
         };
         ui.ctx().request_repaint();
-        // The landing place: the row under the pointer, above or below its middle.
+        // The landing place: the row under the pointer, above or below its middle, as
+        // (what to mark, the move).
         let on_rail = (view.left() - 24.0..=view.right() + 24.0).contains(&pos.x) && view.contains(pos2(view.center().x, pos.y));
-        let target = drops
-            .iter()
-            .filter(|_| on_rail)
-            .find(|(r, _)| (r.top()..r.bottom()).contains(&pos.y))
-            .map(|&(r, drop)| {
+        let icon_of = |r: Rect| Rect::from_min_size(pos2(r.center().x - 20.0, r.top()), vec2(40.0, 40.0));
+        let target: Option<(Rect, Option<GuildMove>)> = match dragged {
+            _ if !on_rail => None,
+            RailDrag::Server(dragged) => drops.iter().find(|(r, _)| (r.top()..r.bottom()).contains(&pos.y)).map(|&(r, drop)| {
                 let upper = pos.y < r.top() + 20.0;
-                let icon = Rect::from_min_size(pos2(r.center().x - 20.0, r.top()), vec2(40.0, 40.0));
                 let mv = match drop {
                     RailDrop::Server(g) if g == dragged => None,
                     RailDrop::Server(g) => Some(if upper { GuildMove::Before(g) } else { GuildMove::After(g) }),
@@ -751,24 +776,37 @@ impl RustCord {
                     RailDrop::FolderHeader(_, first) if first == dragged => None,
                     RailDrop::FolderHeader(_, first) => Some(GuildMove::Before(first)),
                 };
-                (icon, mv)
-            });
+                (icon_of(r), mv)
+            }),
+            // A folder lands between folders and loose servers, never inside a folder.
+            RailDrag::Folder(dragged) => match spans.iter().find(|(r, _, _)| (r.top()..r.bottom()).contains(&pos.y)) {
+                Some(&(r, look, f)) => {
+                    let upper = pos.y < r.center().y;
+                    let mv = (f != dragged).then_some(if upper { GuildMove::BeforeFolder(f) } else { GuildMove::AfterFolder(f) });
+                    Some((Rect::from_center_size(look.center(), vec2(40.0, look.height())), mv))
+                }
+                None => drops.iter().find(|(r, _)| (r.top()..r.bottom()).contains(&pos.y)).and_then(|&(r, drop)| match drop {
+                    RailDrop::Server(g) => Some((icon_of(r), Some(if pos.y < r.top() + 20.0 { GuildMove::Before(g) } else { GuildMove::After(g) }))),
+                    _ => None,
+                }),
+            },
+        };
         let layer = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("guild_drag_layer")));
-        if let Some((icon, Some(mv))) = target {
-            let line = |y: f32| Rect::from_center_size(pos2(icon.center().x, y), vec2(40.0, 4.0));
+        if let Some((mark, Some(mv))) = target {
+            let line = |y: f32| Rect::from_center_size(pos2(mark.center().x, y), vec2(40.0, 4.0));
             match mv {
                 GuildMove::Folder(_) => {
-                    layer.rect_stroke(icon.expand(4.0), 16.0, Stroke::new(2.0_f32, t.accent));
+                    layer.rect_stroke(mark.expand(4.0), 16.0, Stroke::new(2.0_f32, t.accent));
                 }
                 GuildMove::Before(_) | GuildMove::BeforeFolder(_) => {
-                    layer.rect_filled(line(icon.top() - 4.0), 2.0, t.accent);
+                    layer.rect_filled(line(mark.top() - 4.0), 2.0, t.accent);
                 }
                 _ => {
-                    layer.rect_filled(line(icon.bottom() + 4.0), 2.0, t.accent);
+                    layer.rect_filled(line(mark.bottom() + 4.0), 2.0, t.accent);
                 }
             }
         }
-        // The dragged server, under the pointer.
+        // The dragged server or folder, under the pointer.
         let ghost = Rect::from_center_size(pos, vec2(40.0, 40.0));
         egui::Area::new(egui::Id::new("guild_drag_ghost"))
             .order(egui::Order::Tooltip)
@@ -777,15 +815,21 @@ impl RustCord {
             .show(ui.ctx(), |ui| {
                 ui.set_opacity(0.8);
                 let (rect, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
-                if !url.as_deref().is_some_and(|url| super::paint_squircle_image(ui, rect, url)) {
+                if let Some(color) = folder_color {
+                    super::fill_squircle(ui.painter(), rect, color.gamma_multiply(0.4));
+                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::FOLDER, icon_font(22.0), color);
+                } else if !url.as_deref().is_some_and(|url| super::paint_squircle_image(ui, rect, url)) {
                     super::fill_squircle(ui.painter(), rect, t.accent);
-                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, acronym(&name), crate::style::medium(16.0), Color32::WHITE);
+                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, label, crate::style::medium(16.0), Color32::WHITE);
                 }
             });
         if !down {
-            self.guild_drag = None;
+            self.rail_drag = None;
             if let Some((_, Some(mv))) = target {
-                self.move_guild(dragged, mv);
+                match dragged {
+                    RailDrag::Server(g) => self.move_guild(g, mv),
+                    RailDrag::Folder(f) => self.move_folder(f, mv),
+                }
             }
             return None;
         }
@@ -1028,7 +1072,7 @@ impl RustCord {
         let mut toggle = None;
         let row = |this: &Self, ui: &mut Ui, f: &discord::settings_proto::Favorite, select: &mut Option<Id>| {
             let Some(c) = this.store.channels.get(&f.id) else { return };
-            let name = f.nickname.clone().unwrap_or_else(|| Store::channel_label(c));
+            let name = f.nickname.clone().unwrap_or_else(|| this.store.label(c));
             let glyph = super::channel_icon(c.kind);
             let selected = this.current_channel == Some(f.id);
             let unread = this.store.is_unread(f.id);
@@ -1230,6 +1274,7 @@ impl RustCord {
         let mut stream_hover: Option<(Id, Id, egui::Pos2)> = None;
         let mut watch_stream: Option<(Id, Id)> = None;
         let mut join_voice: Option<Id> = None;
+        let mut channel_menu: Option<(Id, egui::Pos2)> = None;
         // Names for people in voice we haven't seen yet (op 8).
         let unknown = self.store.unknown_voice_members(gid);
         if !unknown.is_empty() {
@@ -1337,6 +1382,9 @@ impl RustCord {
                     if out.resp.hovered() && !selected {
                         hovered_channel = Some(*id);
                     }
+                    if out.resp.secondary_clicked() {
+                        channel_menu = out.resp.interact_pointer_pos().map(|p| (*id, p));
+                    }
                     if out.invite {
                         invite = Some(*id);
                     } else if out.edit {
@@ -1439,6 +1487,9 @@ impl RustCord {
         if let Some(id) = join_voice {
             self.join_voice(id);
         }
+        if let Some((id, at)) = channel_menu {
+            self.open_channel_menu(id, at);
+        }
         self.channel_drag_ui(ui, gid, &targets, t);
         if let Some(id) = select {
             // Picking a channel leaves Members / Server Boosts / Server Shop.
@@ -1539,7 +1590,7 @@ impl RustCord {
         for id in order {
             let is_pinned = pinned.contains(&id);
             let Some(c) = self.store.channels.get(&id) else { continue };
-            let name = Store::channel_label(c);
+            let name = self.store.label(c);
             let recipient = (c.kind == channel_kind::DM).then(|| c.recipients.first()).flatten();
             // A group's own picture when it has one (else its initial).
             let group_icon = c.icon.as_ref().filter(|_| recipient.is_none()).map(|h| format!("https://cdn.discordapp.com/channel-icons/{}/{h}.png?size=64", id.0));
@@ -1662,6 +1713,7 @@ impl RustCord {
             let person = self.store.channels.get(&id).filter(|c| c.kind == channel_kind::DM).and_then(|c| c.recipients.first().cloned());
             let unread = self.store.is_unread(id);
             let last_msg = self.store.channels.get(&id).and_then(|c| c.last_message_id);
+            let nickname_row = person.as_ref().and_then(|u| self.friend_nickname_row(u.id));
             let mut pick: Option<u8> = None;
             let area = egui::Area::new(egui::Id::new("dm_menu")).order(egui::Order::Foreground).fixed_pos(at).constrain(true).show(ui.ctx(), |ui| {
                 // Discord's DM menu (2026-11-22): "Mark As Read" alone, then Pin,
@@ -1688,6 +1740,9 @@ impl RustCord {
                         row(ui, None, "Profile", true, 2);
                     }
                     row(ui, None, "Call", true, 3);
+                    if let Some(label) = nickname_row {
+                        row(ui, None, label, true, 7);
+                    }
                     row(ui, None, "Close DM", true, 4);
                     super::ctx_separator(ui, t);
                     row(ui, Some(icon::ID), "Copy Channel ID", true, 5);
@@ -1723,6 +1778,11 @@ impl RustCord {
                     }
                 }
                 Some(3) => self.start_dm_call(id),
+                Some(7) => {
+                    if let Some(user) = &person {
+                        self.open_friend_nickname(user.id);
+                    }
+                }
                 Some(4) => close_dm = Some((id, self.current_channel == Some(id) && !self.friends_open)),
                 Some(5) => ui.ctx().copy_text(id.to_string()),
                 _ => {}

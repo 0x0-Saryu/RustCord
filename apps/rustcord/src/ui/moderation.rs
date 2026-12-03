@@ -111,6 +111,7 @@ enum Pick {
     Mention,
     Message,
     AddNote,
+    FriendNickname,
     Volume(f32, bool),
     StreamVolume(f32, bool),
     LocalMute,
@@ -620,6 +621,7 @@ impl RustCord {
         let name = user.username.clone();
         let timed_out = self.moderation.timeouts.get(&(g, uid)).is_some_and(|until| *until > now_unix());
         let blocked = self.store.relationships.get(&uid).is_some_and(|r| r.kind == 2);
+        let nickname_row = self.friend_nickname_row(uid);
         let can_nick = if is_me { has(permissions::CHANGE_NICKNAME) || has(MANAGE_NICKNAMES) } else { has(MANAGE_NICKNAMES) && outranks };
         let can_timeout = has(MODERATE_MEMBERS) && outranks && !self.mod_is_admin(g, uid);
         // Voice: moderator rows while they're in one of this server's
@@ -657,6 +659,9 @@ impl RustCord {
                 if !is_me {
                     rows.item(ui, None, "Message", false, Pick::Message);
                     rows.item(ui, None, "Add Note", false, Pick::AddNote);
+                    if let Some(label) = nickname_row {
+                        rows.item(ui, None, label, false, Pick::FriendNickname);
+                    }
                 }
                 if in_my_call {
                     rows.group();
@@ -822,6 +827,7 @@ impl RustCord {
             Pick::Message => self.open_dm_with(uid, String::new()),
             // The full profile holds the note ("Only visible to you").
             Pick::AddNote => self.open_full_profile(user, Some(g)),
+            Pick::FriendNickname => self.open_friend_nickname(uid),
             Pick::Volume(v, done) => self.set_user_volume(uid, v, done),
             Pick::StreamVolume(v, done) => self.set_watch_volume(v / 100.0, done),
             Pick::LocalMute => self.toggle_local_mute(uid),

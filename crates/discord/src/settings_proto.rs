@@ -87,9 +87,13 @@ pub struct UserSettings {
 }
 
 impl UserSettings {
-    /// For tests / demo data (no raw status bytes to preserve).
+    /// For tests / demo data (no raw status bytes to preserve). The server list is
+    /// stored raw as well, so it can be rearranged.
     pub fn new(folders: Vec<Folder>, status: &str, custom_status: Option<CustomStatus>) -> Self {
-        Self { version: 0, folders, favorites: Favorites::default(), status: status.to_string(), custom_status, status_wire: Vec::new(), ..Default::default() }
+        let mut wire = Vec::new();
+        message(14, &folders.iter().flat_map(encode_folder).collect::<Vec<u8>>(), &mut wire);
+        let raw = RawSettings::from_wire(&wire).unwrap_or_default();
+        Self { version: 0, folders, favorites: Favorites::default(), status: status.to_string(), custom_status, status_wire: Vec::new(), raw, ..Default::default() }
     }
 }
 
@@ -220,6 +224,29 @@ fn string_value(bytes: &[u8]) -> Result<String, DecodeError> {
 }
 
 // ---- decode -----------------------------------------------------------------
+
+/// A server-list entry (field 1 of the list) for `f`, as [`decode_folder`] reads it.
+fn encode_folder(f: &Folder) -> Vec<u8> {
+    let wrapped = |n: u64| {
+        let mut w = vec![1 << 3];
+        write_varint(n, &mut w);
+        w
+    };
+    let mut body = Vec::new();
+    message(1, &f.guild_ids.iter().flat_map(|g| g.0.to_le_bytes()).collect::<Vec<u8>>(), &mut body);
+    if let Some(id) = f.id {
+        message(2, &wrapped(id), &mut body);
+    }
+    if let Some(name) = &f.name {
+        string_field(3, name, &mut body);
+    }
+    if let Some(color) = f.color {
+        message(4, &wrapped(u64::from(color)), &mut body);
+    }
+    let mut out = Vec::new();
+    message(1, &body, &mut out);
+    out
+}
 
 fn decode_folder(bytes: &[u8]) -> Result<Folder, DecodeError> {
     let mut folder = Folder::default();
@@ -738,18 +765,11 @@ impl RawSettings {
         if matches!(to, GuildMove::Before(target) | GuildMove::After(target) if target == guild) {
             return Ok(None);
         }
-        let old = self.sections.get(&14).map_or(&[][..], Vec::as_slice);
-        // Each entry of the list: its folder id and servers, and its raw bytes.
-        let mut entries: Vec<(Folder, Vec<u8>)> = Vec::new();
-        let mut rest = Vec::new();
-        for f in fields(old)? {
-            if f.number != 1 {
-                rest.extend_from_slice(f.raw);
-                continue;
-            }
-            let folder = decode_folder(f.message()?)?;
+        let (list, rest) = server_list(self.sections.get(&14).map_or(&[][..], Vec::as_slice))?;
+        let mut entries: Vec<ListEntry> = Vec::new();
+        for (folder, raw) in list {
             if !folder.guild_ids.contains(&guild) {
-                entries.push((folder, f.raw.to_vec()));
+                entries.push((folder, raw));
                 continue;
             }
             let ids: Vec<Id> = folder.guild_ids.iter().copied().filter(|g| *g != guild).collect();
@@ -757,7 +777,7 @@ impl RawSettings {
                 // A loose server, or a folder holding only this server, goes with it.
                 continue;
             }
-            let raw = with_guilds(f.raw, &ids)?;
+            let raw = with_guilds(&raw, &ids)?;
             entries.push((Folder { guild_ids: ids, ..folder }, raw));
         }
         let loose = || {
@@ -767,7 +787,7 @@ impl RawSettings {
             message(1, &body, &mut raw);
             (Folder { id: None, name: None, color: None, guild_ids: vec![guild] }, raw)
         };
-        let folder_at = |entries: &[(Folder, Vec<u8>)], id: u64| entries.iter().position(|(f, _)| f.id == Some(id));
+        let folder_at = |entries: &[ListEntry], id: u64| entries.iter().position(|(f, _)| f.id == Some(id));
         match to {
             GuildMove::First => entries.insert(0, loose()),
             GuildMove::Last => entries.push(loose()),
@@ -799,15 +819,48 @@ impl RawSettings {
                 }
             }
         }
+        Ok(self.store_server_list(entries, &rest))
+    }
+
+    /// Move a folder in the server list (dragged on the rail): next to a loose server or
+    /// next to another folder (`Before` / `After` a server in a folder means next to that
+    /// folder), first or last. Folders don't nest, so `GuildMove::Folder` changes nothing.
+    /// Every other byte of the server list is kept. Returns the patch for
+    /// `PATCH /users/@me/settings-proto/1`, or `None` when nothing changes.
+    pub fn move_folder(&mut self, folder: u64, to: GuildMove) -> Result<Option<String>, DecodeError> {
+        let (mut entries, rest) = server_list(self.sections.get(&14).map_or(&[][..], Vec::as_slice))?;
+        let Some(from) = entries.iter().position(|(f, _)| f.id == Some(folder)) else { return Ok(None) };
+        let moved = entries.remove(from);
+        let after = usize::from(matches!(to, GuildMove::After(_) | GuildMove::AfterFolder(_)));
+        let at = match to {
+            GuildMove::First => Some(0),
+            GuildMove::Last => Some(entries.len()),
+            GuildMove::Folder(_) => None,
+            GuildMove::BeforeFolder(id) | GuildMove::AfterFolder(id) => entries.iter().position(|(f, _)| f.id == Some(id)).map(|at| at + after),
+            GuildMove::Before(g) | GuildMove::After(g) => match entries.iter().position(|(f, _)| f.guild_ids.contains(&g)) {
+                Some(at) => Some(at + after),
+                // A newly joined server, shown above the stored list.
+                None if moved.0.guild_ids.contains(&g) => None,
+                None => Some(0),
+            },
+        };
+        let Some(at) = at else { return Ok(None) };
+        entries.insert(at, moved);
+        Ok(self.store_server_list(entries, &rest))
+    }
+
+    /// Put the server list back together from its entries (and the bytes that aren't
+    /// entries); the patch when it changed.
+    fn store_server_list(&mut self, entries: Vec<ListEntry>, rest: &[u8]) -> Option<String> {
         let mut body: Vec<u8> = entries.into_iter().flat_map(|(_, raw)| raw).collect();
-        body.extend_from_slice(&rest);
-        if body == old {
-            return Ok(None);
+        body.extend_from_slice(rest);
+        if self.sections.get(&14).map_or(&[][..], Vec::as_slice) == body.as_slice() {
+            return None;
         }
         let mut patch = Vec::new();
         message(14, &body, &mut patch);
         self.sections.insert(14, body);
-        Ok(Some(STANDARD.encode(patch)))
+        Some(STANDARD.encode(patch))
     }
 
     /// The server list (folders and loose servers) as stored now.
@@ -833,6 +886,23 @@ pub enum GuildMove {
     /// Just above / below this server, inside its folder if it is in one.
     Before(Id),
     After(Id),
+}
+
+/// A server-list entry: a folder (or loose server), decoded, and its raw bytes.
+type ListEntry = (Folder, Vec<u8>);
+
+/// The server list's entries and the list's other bytes.
+fn server_list(body: &[u8]) -> Result<(Vec<ListEntry>, Vec<u8>), DecodeError> {
+    let mut entries = Vec::new();
+    let mut rest = Vec::new();
+    for f in fields(body)? {
+        if f.number == 1 {
+            entries.push((decode_folder(f.message()?)?, f.raw.to_vec()));
+        } else {
+            rest.extend_from_slice(f.raw);
+        }
+    }
+    Ok((entries, rest))
 }
 
 /// One server-list entry (`raw`: field 1 of the list, a folder) with its servers replaced
@@ -939,6 +1009,36 @@ mod move_tests {
         s.move_guild(Id(2), GuildMove::First).unwrap();
         s.move_guild(Id(4), GuildMove::First).unwrap();
         assert_eq!(ids(&s), vec![(None, vec![4]), (None, vec![2]), (None, vec![1]), (None, vec![3])]);
+        assert_eq!(s.sections.get(&11).cloned(), section11);
+    }
+
+    #[test]
+    fn demo_server_list_round_trips() {
+        let f = Folder { id: Some(1), name: Some("Rust Stuff".into()), color: Some(0xE8590C), guild_ids: vec![Id(5), Id(6)] };
+        let loose = Folder { guild_ids: vec![Id(7)], ..Default::default() };
+        let s = UserSettings::new(vec![loose.clone(), f.clone()], "online", None);
+        assert_eq!(s.raw.folders(), vec![loose, f]);
+    }
+
+    #[test]
+    fn drags_folders() {
+        let mut s = settings(&[folder(&[1], None, None), folder(&[3, 4], Some(9), Some("F")), folder(&[5], Some(8), Some("G")), folder(&[2], None, None)]);
+        let section11 = s.sections.get(&11).cloned();
+        s.move_folder(9, GuildMove::After(Id(2))).unwrap();
+        assert_eq!(ids(&s), vec![(None, vec![1]), (Some(8), vec![5]), (None, vec![2]), (Some(9), vec![3, 4])]);
+        assert_eq!(s.folders()[3].name.as_deref(), Some("F"));
+        s.move_folder(9, GuildMove::BeforeFolder(8)).unwrap();
+        assert_eq!(ids(&s), vec![(None, vec![1]), (Some(9), vec![3, 4]), (Some(8), vec![5]), (None, vec![2])]);
+        // Next to a server in another folder: next to that folder.
+        s.move_folder(8, GuildMove::Before(Id(4))).unwrap();
+        assert_eq!(ids(&s), vec![(None, vec![1]), (Some(8), vec![5]), (Some(9), vec![3, 4]), (None, vec![2])]);
+        s.move_folder(9, GuildMove::First).unwrap();
+        assert_eq!(ids(&s)[0], (Some(9), vec![3, 4]));
+        // No change, a folder into a folder, onto itself, or an unknown folder: no patch.
+        assert!(s.move_folder(9, GuildMove::Before(Id(1))).unwrap().is_none());
+        assert!(s.move_folder(9, GuildMove::Folder(8)).unwrap().is_none());
+        assert!(s.move_folder(9, GuildMove::After(Id(3))).unwrap().is_none());
+        assert!(s.move_folder(7, GuildMove::Last).unwrap().is_none());
         assert_eq!(s.sections.get(&11).cloned(), section11);
     }
 }

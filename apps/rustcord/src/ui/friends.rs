@@ -210,8 +210,8 @@ struct GameCard {
 
 impl RustCord {
     fn friend_name(&self, id: Id) -> String {
-        if let Some(n) = self.store.relationships.get(&id).and_then(|r| r.nickname.clone()) {
-            return n;
+        if let Some(n) = self.store.friend_nickname(id) {
+            return n.to_string();
         }
         self.store.users.get(&id).map(|u| u.display_name().to_string()).unwrap_or_else(|| "Unknown".into())
     }
@@ -568,7 +568,8 @@ impl RustCord {
         let Some((user, pos, opened, confirm)) = self.friend_menu else { return };
         let t = self.theme.clone();
         let name = self.friend_name(user);
-        // 0 profile, 1 message, 2 remove (asks), 3 confirmed remove, 4 cancel, 5 copy id
+        let nickname_row = self.friend_nickname_row(user);
+        // 0 profile, 1 message, 2 remove (asks), 3 confirmed remove, 4 cancel, 5 copy id, 6 friend nickname
         let mut pick: Option<u8> = None;
         let area = egui::Area::new(egui::Id::new("friend_menu"))
             .order(Order::Foreground)
@@ -619,6 +620,9 @@ impl RustCord {
                         };
                         row(ui, icon::PROFILE, "Profile", false, 0);
                         row(ui, icon::MESSAGE, "Message", false, 1);
+                        if let Some(label) = nickname_row {
+                            row(ui, icon::EDIT, label, false, 6);
+                        }
                         row(ui, icon::ID, "Copy User ID", false, 5);
                         ui.add_space(4.0);
                         let y = ui.cursor().top();
@@ -652,6 +656,10 @@ impl RustCord {
             Some(5) => {
                 self.friend_menu = None;
                 ctx.copy_text(user.to_string());
+            }
+            Some(6) => {
+                self.friend_menu = None;
+                self.open_friend_nickname(user);
             }
             Some(_) => self.friend_menu = None,
         }
@@ -1002,7 +1010,7 @@ impl RustCord {
         if let Some(channel) = preview {
             let pid = channel.id;
             self.ensure_loaded(pid);
-            let name = crate::store::Store::channel_label(&channel);
+            let name = self.store.label(&channel);
             let user = channel.recipients.first().cloned().unwrap_or_default();
             let mut close = false;
             SidePanel::right("request_preview")
