@@ -2502,7 +2502,7 @@ impl RustCord {
             crate::diagnostics::trim_working_set();
             LAST.store(now, Ordering::Relaxed);
             SETTLING.store(0, Ordering::Relaxed);
-            log::info!("memory: {size} MB in RAM, unused pages handed back to Windows");
+            log::info!("memory: {size} MB in RAM, unused pages handed back to the system");
         }
     }
 

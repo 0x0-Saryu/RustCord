@@ -677,7 +677,7 @@ fn load_client_identity() {
     let saved = client_build_file().and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
     let (build, checked) = saved.map_or((0, 0), |v| (v["build"].as_u64().unwrap_or(0), v["checked"].as_u64().unwrap_or(0)));
     discord::fingerprint::set_client_build_number(build);
-    log::info!("identity: Chrome {}, web build {}", discord::fingerprint::browser_version(), discord::fingerprint::client_build_number());
+    log::info!("identity: {} {}, web build {}", discord::fingerprint::browser(), discord::fingerprint::browser_version(), discord::fingerprint::client_build_number());
     if now.saturating_sub(checked) < BUILD_CHECK_EVERY.as_secs() {
         return;
     }

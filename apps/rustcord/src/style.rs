@@ -935,9 +935,15 @@ pub fn install_fonts(ctx: &egui::Context) {
 
     // Discord's own icons first (built from its SVGs into a font, at the Segoe
     // code points RustCord uses plus a few new ones); anything they don't
-    // cover falls back to Windows' Segoe Fluent Icons, then MDL2.
+    // cover falls back to Windows' Segoe Fluent Icons, then MDL2 (elsewhere,
+    // to Discord's nearest icons).
     fonts.font_data.insert("discord-icons".into(), FontData::from_static(DISCORD_ICONS));
     let mut icons = vec!["discord-icons".to_string()];
+    #[cfg(not(windows))]
+    {
+        fonts.font_data.insert("discord-icons-fallback".into(), FontData::from_static(DISCORD_ICONS_FALLBACK));
+        icons.push("discord-icons-fallback".into());
+    }
     for path in ["C:\\Windows\\Fonts\\SegoeIcons.ttf", "C:\\Windows\\Fonts\\segmdl2.ttf"] {
         if let Some(data) = font_file(path) {
             fonts.font_data.insert(path.into(), data);
@@ -983,6 +989,10 @@ pub fn medium(size: f32) -> egui::FontId {
 
 /// Discord's icons (its 24×24 SVGs, as a font).
 const DISCORD_ICONS: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/fonts/discord-icons.ttf"));
+/// Off Windows: Discord's icons at the Segoe code points that Windows' own
+/// icon font draws there.
+#[cfg(not(windows))]
+const DISCORD_ICONS_FALLBACK: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/fonts/discord-icons-fallback.ttf"));
 
 pub fn icon_font(size: f32) -> egui::FontId {
     egui::FontId::new(size, FontFamily::Name(ICONS.into()))

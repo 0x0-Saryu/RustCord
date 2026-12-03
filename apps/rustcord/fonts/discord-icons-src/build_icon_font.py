@@ -2,7 +2,8 @@
 
 Glyphs fill the em box like Segoe Fluent Icons (UPM 2048, ascent 2048,
 descent 0), so they drop in at the same code points and sizes.
-Usage (needs fontTools): python build_icon_font.py discord_icons.json ../discord-icons.ttf
+Usage (needs fontTools):
+  python build_icon_font.py discord_icons.json ../discord-icons.ttf ../discord-icons-fallback.ttf
 The SVG paths are Discord's own, read from its web client (NameIcon.web.tsx modules).
 """
 import json
@@ -49,6 +50,15 @@ EXTRA = {
     0xF101D: 'circle_info', 0xF101E: 'arrow_left', 0xF101F: 'arrow_right', 0xF1020: 'eye_slash',
     0xF1021: 'game_controller', 0xF1022: 'bolt', 0xF1023: 'flame', 0xF1024: 'sprout',
     0xF1025: 'music', 0xF1026: 'tv', 0xF1027: 'apps', 0xF1028: 'sticker_small',
+}
+# Segoe code points RustCord still draws with Windows' own icon font. Other
+# systems have no Segoe, so Discord's nearest icons stand in for these, in a
+# separate font that RustCord loads only there (Windows looks the same).
+FALLBACK = {
+    0xE72B: 'arrow_left', 0xE72A: 'arrow_right', 0xE77A: 'pin_slash', 0xE896: 'download',
+    0xE8A7: 'window_launch', 0xEA86: 'puzzle_piece', 0xE8BD: 'chat', 0xE8D6: 'music',
+    0xE8B7: 'folder', 0xE7FC: 'game_controller', 0xE77B: 'user_circle', 0xE768: 'play',
+    0xE769: 'pause', 0xE74F: 'speaker_x',
 }
 
 
@@ -164,10 +174,10 @@ def draw_glyph(parts, rotate=0):
     return pen.glyph()
 
 
-def main():
-    icons = json.load(open(sys.argv[1], encoding='utf-8'))
+def build(icons, specs, path, family):
+    """A font with `specs` ({code point: name or (name, rotation)}) at `path`."""
     mapping = {}
-    for cp, spec in list(SEGOE.items()) + list(EXTRA.items()):
+    for cp, spec in specs.items():
         name, rot = (spec, 0) if isinstance(spec, str) else spec
         mapping[cp] = (name, rot)
 
@@ -201,11 +211,18 @@ def main():
     metrics['space'] = (600, 0)
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=UPM, descent=0)
-    fb.setupNameTable({'familyName': 'RustCord Discord Icons', 'styleName': 'Regular'})
+    fb.setupNameTable({'familyName': family, 'styleName': 'Regular'})
     fb.setupOS2(sTypoAscender=UPM, sTypoDescender=0, sTypoLineGap=0, usWinAscent=UPM, usWinDescent=0, fsSelection=0x40)
     fb.setupPost()
-    fb.save(sys.argv[2])
-    print('glyphs', len(order), 'code points', len(cmap), '->', sys.argv[2], os.path.getsize(sys.argv[2]), 'bytes')
+    fb.save(path)
+    print('glyphs', len(order), 'code points', len(cmap), '->', path, os.path.getsize(path), 'bytes')
+
+
+def main():
+    icons = json.load(open(sys.argv[1], encoding='utf-8'))
+    build(icons, {**SEGOE, **EXTRA}, sys.argv[2], 'RustCord Discord Icons')
+    if len(sys.argv) > 3:
+        build(icons, FALLBACK, sys.argv[3], 'RustCord Discord Icons Fallback')
 
 
 if __name__ == '__main__':

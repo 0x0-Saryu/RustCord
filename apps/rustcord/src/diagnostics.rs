@@ -388,7 +388,7 @@ pub mod idle {
                     if call.due(now, size) {
                         super::release_unused_memory();
                         super::trim_working_set();
-                        log::info!("memory: in a call with {size} MB in RAM, unused pages handed back to Windows");
+                        log::info!("memory: in a call with {size} MB in RAM, unused pages handed back to the system");
                         call.released(now);
                     }
                     continue;
@@ -413,7 +413,7 @@ pub mod idle {
                 }
                 super::release_unused_memory();
                 super::trim_working_set();
-                log::info!("memory: idle {} s with {size} MB in RAM, unused pages handed back to Windows", now - last_input);
+                log::info!("memory: idle {} s with {size} MB in RAM, unused pages handed back to the system", now - last_input);
                 (released_at, settled) = (now, 0);
             }
         });
