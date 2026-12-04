@@ -144,7 +144,7 @@ impl RustCord {
         p.text(pos2(header.left() + 24.0, cy), Align2::CENTER_CENTER, icon::SPEAK, icon_font(18.0), t.interactive_normal);
         let bold = |size: f32| FontId::new(size, egui::FontFamily::Name(crate::style::BOLD.into()));
         let title = paint_text_emoji(ui, &p, pos2(header.left() + 42.0, cy), &name, bold(16.0), t.header_primary);
-        let watching = self.watching.as_ref().filter(|w| w.channel == channel).map(|w| (w.streamer, w.viewers.clone()));
+        let watching = self.focused_watch().filter(|w| w.channel == channel).map(|w| (w.streamer, w.viewers.clone()));
         let mut right = header.right() - 12.0;
         let mut header_button = |ui: &mut Ui, id: &str, glyph: &str, on: bool, tip: &str| -> bool {
             let b = Rect::from_center_size(pos2(right - 17.0, cy), vec2(34.0, 34.0));
@@ -319,7 +319,10 @@ impl RustCord {
         let ctx = ui.ctx().clone();
         // Your tile shows your stream, else your camera.
         let own = self.own_stream_texture(&ctx).or_else(|| self.camera_texture(&ctx));
-        let watched = self.watching.as_ref().filter(|w| w.channel == channel).map(|w| w.streamer);
+        // The streams you watch play in their tiles, but for the one on the stage.
+        let on_stage = (!self.golive_ui.stream_grid).then(|| self.focused_watch().map(|w| w.streamer)).flatten();
+        let watched: Vec<(Id, Option<egui::TextureHandle>)> =
+            self.watching.iter().filter(|w| w.channel == channel).map(|w| (w.streamer, w.frame.clone())).collect();
         let in_this_call = self.voice.as_ref().is_some_and(|v| v.channel == channel);
         for tile in tiles.iter_mut() {
             if tile.me {
@@ -328,9 +331,11 @@ impl RustCord {
                 // Their camera.
                 tile.preview = self.camera.remote_texture(&ctx, tile.id.0);
             }
-            // The one you're watching is on the big stage already.
-            if Some(tile.id) == watched {
+            if let Some((_, frame)) = watched.iter().find(|(s, _)| *s == tile.id) {
                 tile.streaming = false;
+                if Some(tile.id) != on_stage && frame.is_some() {
+                    tile.preview = frame.clone();
+                }
             } else if tile.streaming && !tile.me && tile.preview.is_none() {
                 let key = crate::golive::stream_key(gid, channel, tile.id);
                 tile.stream_preview = self.stream_preview(&key);
@@ -412,7 +417,10 @@ impl RustCord {
             self.toggle_voice_menu(super::voice_menu::VoiceMenuKind::User(uid), Rect::from_min_size(at, vec2(1.0, 1.0)));
         }
         if let Some((i, at)) = clicked {
-            if tiles[i].streaming && !tiles[i].me {
+            if watched.iter().any(|(s, _)| *s == tiles[i].id) {
+                // A stream you watch: onto the stage.
+                self.focus_stream(Some(tiles[i].id));
+            } else if tiles[i].streaming && !tiles[i].me {
                 self.watch_from_list(tiles[i].id, channel);
             } else if let Some(user) = tiles[i].user.clone() {
                 self.open_profile(user, gid, at + vec2(12.0, -60.0));
@@ -581,8 +589,9 @@ impl RustCord {
         // Hang up (or, while watching a stream, stop watching).
         let end = Rect::from_min_size(pos2(x, cy - 25.0), vec2(hang_w, 50.0));
         let red = Color32::from_rgb(210, 45, 57);
-        let watching = self.watching.is_some();
-        if watching {
+        // The focused stream gets the bar's volume and full screen.
+        let focused = self.focused_watch().map(|w| (w.streamer, w.volume, w.fullscreen));
+        if focused.is_some() {
             if round_button(ui, end, egui::Id::new("call_stop_watching"), red, red.lerp_to_gamma(Color32::BLACK, 0.15), crate::style::icon::CLOSE, 18.0, Color32::WHITE, "Stop Watching").clicked() {
                 self.stop_watching();
             }
@@ -604,15 +613,22 @@ impl RustCord {
                 }
             }
         }
-        if watching {
-            // Right end: stream volume (click for the slider) and full screen.
+        if let Some((streamer, volume, fullscreen)) = focused {
+            // Right end: stream volume (click for the slider), full screen and,
+            // while a stream is on the stage, Discord's grid view.
             let full = Rect::from_center_size(pos2(bar.right() - 34.0, cy), vec2(40.0, 40.0));
             let vol = Rect::from_center_size(pos2(bar.right() - 80.0, cy), vec2(40.0, 40.0));
-            let fullscreen = self.watching.as_ref().is_some_and(|w| w.fullscreen);
             if round_button(ui, full, egui::Id::new("call_fullscreen"), Color32::TRANSPARENT, overlay(0.16), if fullscreen { crate::golive::EXIT_FULLSCREEN } else { crate::golive::FULLSCREEN }, 17.0, t.header_primary, if fullscreen { "Exit Full Screen" } else { "Full Screen" }).clicked() {
-                self.toggle_watch_fullscreen();
+                self.toggle_watch_fullscreen(streamer);
             }
-            let volume = self.watching.as_ref().map_or(1.0, |w| w.volume);
+            if !self.golive_ui.stream_grid {
+                let lay = Rect::from_center_size(pos2(bar.right() - 126.0, cy), vec2(40.0, 40.0));
+                if round_button(ui, lay, egui::Id::new("call_grid_view"), Color32::TRANSPARENT, overlay(0.16), "", 17.0, t.header_primary, "Grid View").clicked() {
+                    self.focus_stream(None);
+                }
+                let icon = super::add_server::tinted_svg("grid-square", include_bytes!("../../assets/call/grid-square.svg"), t.header_primary);
+                egui::Image::new(icon).fit_to_exact_size(vec2(20.0, 20.0)).paint_at(ui, Rect::from_center_size(lay.center(), vec2(20.0, 20.0)));
+            }
             let glyph = if volume <= 0.001 { SPEAKER_OFF } else { crate::style::icon::SPEAK };
             let vr = round_button(ui, vol, egui::Id::new("call_stream_volume"), Color32::TRANSPARENT, overlay(0.16), glyph, 17.0, t.header_primary, "Stream Volume");
             let open_id = egui::Id::new("call_stream_volume_open");
@@ -641,7 +657,7 @@ impl RustCord {
                 });
                 let (v, done) = resp.inner;
                 if (v - volume).abs() > f32::EPSILON || done {
-                    self.set_watch_volume(v, done);
+                    self.set_watch_volume(streamer, v, done);
                 }
                 let outside = ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !resp.response.rect.contains(p) && !vol.contains(p)));
                 if outside {
@@ -852,7 +868,7 @@ impl RustCord {
     /// or watched stream (used to switch the DM call panel into grid / stage mode).
     pub fn dm_call_has_video(&self, channel: Id) -> bool {
         let in_call = self.voice.as_ref().is_some_and(|v| v.channel == channel);
-        if in_call && (self.watching.as_ref().is_some_and(|w| w.channel == channel) || self.go_live.as_ref().is_some_and(|g| g.channel == channel) || self.camera.on.is_some()) {
+        if in_call && (self.watching.iter().any(|w| w.channel == channel) || self.go_live.as_ref().is_some_and(|g| g.channel == channel) || self.camera.on.is_some()) {
             return true;
         }
         self.store.voice.get(&channel).is_some_and(|users| users.iter().any(|id| self.store.voice_flags.get(id).is_some_and(|f| f.streaming || f.video)))
@@ -871,7 +887,7 @@ impl RustCord {
         let ringing = self.calls.get(&channel).map(|c| c.ringing.clone()).unwrap_or_default();
         let bar_h = 76.0;
         let stage = Rect::from_min_max(area.min, pos2(area.right(), area.bottom() - bar_h));
-        let watched = in_call.then(|| self.watching.as_ref().filter(|w| w.channel == channel).map(|w| (w.streamer, w.viewers.clone()))).flatten();
+        let watched = in_call.then(|| self.focused_watch().filter(|w| w.channel == channel).map(|w| (w.streamer, w.viewers.clone()))).flatten();
         if self.dm_call_has_video(channel) {
             if let Some((streamer, viewers)) = watched {
                 let hdr = Rect::from_min_size(stage.min, vec2(stage.width(), 32.0));

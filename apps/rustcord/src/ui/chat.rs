@@ -955,7 +955,7 @@ impl RustCord {
         self.chat_side_panel(ui);
         // A call in this DM: Discord's call area above the messages.
         if channel.guild_id.is_none() && self.dm_call_visible(ch) {
-            let watching = self.voice.as_ref().is_some_and(|v| v.channel == ch) && self.watching.as_ref().is_some_and(|w| w.channel == ch);
+            let watching = self.voice.as_ref().is_some_and(|v| v.channel == ch) && self.watching.iter().any(|w| w.channel == ch);
             let height = if watching {
                 let max_h = (ui.available_height() - 150.0).max(320.0);
                 (ui.available_height() * 0.68).clamp(320.0, max_h)

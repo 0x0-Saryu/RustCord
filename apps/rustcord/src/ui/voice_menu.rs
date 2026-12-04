@@ -83,10 +83,10 @@ enum Act {
     Invite,
     ShowNonVideo,
     UserVolume(Id, f32, bool),
-    StreamVolume(f32, bool),
-    StreamFullscreen,
+    StreamVolume(Id, f32, bool),
+    StreamFullscreen(Id),
     WatchStream(Id),
-    StopWatching,
+    StopWatching(Id),
     LocalMute(Id),
     Profile(Id),
     Mention(Id),
@@ -387,7 +387,7 @@ impl RustCord {
             VoiceMenuKind::User(uid) | VoiceMenuKind::Stream(uid) => self.watched_stream_volume(uid),
             _ => None,
         };
-        let fullscreen = self.watching.as_ref().is_some_and(|w| w.fullscreen);
+        let fullscreen = matches!(kind, VoiceMenuKind::Stream(s) if self.watch_is_fullscreen(s));
 
         let (pivot, pos) = match kind {
             VoiceMenuKind::Input | VoiceMenuKind::Output => (Align2::LEFT_BOTTOM, pos2(menu.anchor.left(), menu.anchor.top() - 4.0)),
@@ -526,14 +526,14 @@ impl RustCord {
                             let mut v = stream_volume.unwrap_or(100.0);
                             let (changed, done) = slider_row(ui, &t, egui::Id::new(("vm_stream_vol", streamer.0)), "Stream Volume", &mut v, 200.0);
                             if changed || done {
-                                acts.push(Act::StreamVolume(v, done));
+                                acts.push(Act::StreamVolume(streamer, v, done));
                             }
                             separator(ui, &t);
                             if item_row(ui, &t, None, if fullscreen { "Exit Full Screen" } else { "Full Screen" }, false).clicked() {
-                                acts.push(Act::StreamFullscreen);
+                                acts.push(Act::StreamFullscreen(streamer));
                             }
                             if item_row(ui, &t, None, "Stop Watching", true).clicked() {
-                                acts.push(Act::StopWatching);
+                                acts.push(Act::StopWatching(streamer));
                             }
                         }
                         VoiceMenuKind::Notify(_) => {
@@ -562,10 +562,10 @@ impl RustCord {
                             }
                             if !is_me {
                                 if flags.streaming {
-                                    let watching_them = self.watching.as_ref().is_some_and(|w| w.streamer == uid);
+                                    let watching_them = self.watching.iter().any(|w| w.streamer == uid);
                                     let label = if watching_them { "Stop Watching" } else { "Watch Stream" };
                                     if item_row(ui, &t, Some(crate::golive::SCREEN), label, false).clicked() {
-                                        acts.push(if watching_them { Act::StopWatching } else { Act::WatchStream(uid) });
+                                        acts.push(if watching_them { Act::StopWatching(uid) } else { Act::WatchStream(uid) });
                                     }
                                 }
                                 separator(ui, &t);
@@ -577,7 +577,7 @@ impl RustCord {
                                 if let Some(mut v) = stream_volume {
                                     let (changed, done) = slider_row(ui, &t, egui::Id::new(("vm_stream_vol", uid.0)), "Stream Volume", &mut v, 200.0);
                                     if changed || done {
-                                        acts.push(Act::StreamVolume(v, done));
+                                        acts.push(Act::StreamVolume(uid, v, done));
                                     }
                                 }
                                 if check_row(ui, &t, "Mute", local_mute).clicked() {
@@ -737,9 +737,9 @@ impl RustCord {
                     self.voice_ui.changed();
                 }
                 Act::UserVolume(uid, v, done) => self.set_user_volume(uid, v, done),
-                Act::StreamVolume(v, done) => self.set_watch_volume(v / 100.0, done),
-                Act::StreamFullscreen => {
-                    self.toggle_watch_fullscreen();
+                Act::StreamVolume(uid, v, done) => self.set_watch_volume(uid, v / 100.0, done),
+                Act::StreamFullscreen(uid) => {
+                    self.toggle_watch_fullscreen(uid);
                     close = true;
                 }
                 Act::WatchStream(uid) => {
@@ -748,8 +748,8 @@ impl RustCord {
                     }
                     close = true;
                 }
-                Act::StopWatching => {
-                    self.stop_watching();
+                Act::StopWatching(uid) => {
+                    self.stop_watch(uid);
                     close = true;
                 }
                 Act::LocalMute(uid) => self.toggle_local_mute(uid),
