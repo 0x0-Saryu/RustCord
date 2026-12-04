@@ -1517,9 +1517,10 @@ impl Store {
         }
     }
 
-    /// Someone is in one of `guild`'s voice channels.
-    pub fn guild_has_voice(&self, guild: Id) -> bool {
-        self.voice.iter().any(|(c, users)| !users.is_empty() && self.channels.get(c).is_some_and(|ch| ch.guild_id == Some(guild)))
+    /// The servers with someone in one of their voice channels (for the
+    /// rail, which asks once a frame rather than once per server).
+    pub fn guilds_in_voice(&self) -> std::collections::HashSet<Id> {
+        self.voice.iter().filter(|(_, users)| !users.is_empty()).filter_map(|(c, _)| self.channels.get(c)?.guild_id).collect()
     }
 
     /// Who is in a server's voice and stage channels, for its rail tooltip:
