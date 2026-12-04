@@ -72,8 +72,10 @@ pub fn set_client_build_number(build: u64) {
     }
 }
 
+/// A build web could be on: the built-in one (web hasn't moved on since this
+/// release) or a newer one, within reason.
 fn plausible_build(build: u64) -> bool {
-    build > CLIENT_BUILD_NUMBER && build < CLIENT_BUILD_NUMBER + 1_000_000
+    build >= CLIENT_BUILD_NUMBER && build < CLIENT_BUILD_NUMBER + 1_000_000
 }
 
 pub fn client_build_number() -> u64 {
@@ -248,8 +250,8 @@ mod tests {
         assert_eq!(asset_path(r#"src="/assets/sentry.x.js?a=<b>""#, "sentry."), None);
         let js = r#"allowUrls:[/discord\.com/,/betterdiscord:\/\//]}),a.NA("buildNumber","685495"),a.NA("builtAt",String("1796285950288"#;
         assert_eq!(build_number_in(js), Some(685_495));
-        assert!(plausible_build(CLIENT_BUILD_NUMBER + 1));
-        assert!(!plausible_build(1) && !plausible_build(u64::MAX));
+        assert!(plausible_build(CLIENT_BUILD_NUMBER) && plausible_build(CLIENT_BUILD_NUMBER + 1));
+        assert!(!plausible_build(CLIENT_BUILD_NUMBER - 1) && !plausible_build(1) && !plausible_build(u64::MAX));
     }
 
     #[test]
