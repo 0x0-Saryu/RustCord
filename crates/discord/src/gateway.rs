@@ -512,6 +512,8 @@ where
     if tx.send(WsMessage::Text(hello_reply.to_string())).await.is_err() {
         return SessionEnd::Reconnect("failed to identify".into());
     }
+    // (When a login is refused, the log shows how long after this Discord answered.)
+    log::info!("gateway: sent {}", if hello_reply["op"] == 6 { "RESUME" } else { "IDENTIFY" });
 
     let mut next_heartbeat = Instant::now() + Duration::from_millis(jitter(interval));
     let mut acked = true;
@@ -564,16 +566,19 @@ where
                             let name = p.name.unwrap_or_default();
                             let mut data = p.data;
                             if name == "READY" {
-                                if compact && !is_compact(&data) {
-                                    let _ = tx.send(WsMessage::Close(None)).await;
-                                    return classic_instead(st);
-                                }
-                                log::info!("gateway: READY is {} KB ({})", size / 1024, if compact { "compact" } else { "classic" });
+                                // First, even for a READY that is thrown away: once
+                                // Discord has sent a new token, the old one is retired,
+                                // and the next IDENTIFY must use the new one.
                                 if let Some(token) = take_auth_token(&mut data) {
                                     log::info!("gateway: Discord replaced the login token");
                                     st.token = token.clone();
                                     emit(GatewayEvent::TokenRefreshed(token));
                                 }
+                                if compact && !is_compact(&data) {
+                                    let _ = tx.send(WsMessage::Close(None)).await;
+                                    return classic_instead(st);
+                                }
+                                log::info!("gateway: READY is {} KB ({})", size / 1024, if compact { "compact" } else { "classic" });
                                 st.session_id = data["session_id"].as_str().map(String::from);
                                 st.resume_url = data["resume_gateway_url"].as_str().filter(|u| is_discord_gateway(u)).map(String::from);
                             }

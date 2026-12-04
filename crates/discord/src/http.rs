@@ -114,6 +114,16 @@ fn log_path(path: &str) -> &str {
     path.split('?').next().unwrap_or(path)
 }
 
+/// Log the first few 401s of a run: which request Discord refused the login
+/// on, and when (a login Discord ends shows here first). IDs are left out.
+fn note_unauthorized(method: &Method, path: &str, message: &str) {
+    static LOGGED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if LOGGED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 5 {
+        let shape: Vec<&str> = log_path(path).split('/').map(|p| if p.len() > 6 && p.bytes().all(|b| b.is_ascii_digit()) { ":id" } else { p }).collect();
+        log::warn!("http: Discord refused the login on {method} {}: {message}", shape.join("/"));
+    }
+}
+
 /// Endpoint path for closing a DM or leaving a group DM.
 pub fn leave_group_path(channel: Id, silent: bool) -> String {
     format!("/channels/{channel}?silent={silent}")
@@ -489,6 +499,9 @@ impl Http {
                     message = format!("{message} ({})", fields.join("; "));
                 }
                 let code = parsed.as_ref().and_then(|v| v["code"].as_u64());
+                if status == StatusCode::UNAUTHORIZED {
+                    note_unauthorized(&method, path, &message);
+                }
                 return Err(ApiError { status: status.as_u16(), code, message }.into());
             }
             return Ok(if text.is_empty() {

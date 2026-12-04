@@ -59,11 +59,45 @@
   const diag = post("diag:");
   const note = post("note:");
 
+  // For logins Discord ends at once (#75, #37), the log says what the page did
+  // with the login after handing it over, and which login each step used. A
+  // login is only ever named by a tag: the first 8 hex digits of its SHA-256,
+  // as RustCord's own log names it. Never the token itself.
+  const started = performance.now();
+  const since = () => Math.round(performance.now() - started) + " ms";
+  const tags = new Set();
+  const sawLogin = (value, where) => {
+    if (typeof value !== "string" || value.length < 16) return;
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)).then(d => {
+      const tag = Array.from(new Uint8Array(d).slice(0, 4), b => b.toString(16).padStart(2, "0")).join("");
+      if (!tags.has(tag)) {
+        tags.add(tag);
+        diag("page used login " + tag + " (" + where + ", " + since() + ")");
+      }
+    }).catch(() => {});
+  };
+  let traced = 0;
+  const shape = url => { try { return new URL(url, location.href).pathname.replace(/\/\d{7,}/g, "/:id"); } catch { return "?"; } };
+  const trace = (method, url) => {
+    if (!delivered || traced >= 25) return false;
+    traced++;
+    diag("page request after sign-in: " + String(method || "GET").toUpperCase() + " " + shape(url) + " (" + since() + ")");
+    return true;
+  };
+  diag("page loaded: " + location.pathname);
+  // How the page presents itself to Discord (and to its captcha): the browser
+  // the user agent names, and the one the client hints name. Nothing personal.
+  try {
+    const hints = navigator.userAgentData ? navigator.userAgentData.brands.map(b => b.brand + " " + b.version).join(", ") : "none";
+    diag("page identity: " + (navigator.userAgent.match(/(Chrome|Edg|Firefox|Version)\/\d+/g) || []).join(" ") + "; client hints: " + hints);
+  } catch {}
+
   // `how`: from the login answer, or from a request the page made with it.
   const deliver = (value, how) => {
     if (delivered || suspended || typeof value !== "string" || value.length < 16 || value.length > 2048 || /\s/.test(value)) return;
     delivered = true;
-    diag("signed in (" + how + ")");
+    diag("signed in (" + how + ", " + since() + ")");
+    sawLogin(value, how);
     window.ipc.postMessage(capability + value);
   };
   // Look at a login response: token → done; otherwise say what Discord wants.
@@ -102,34 +136,43 @@
       return host.endsWith(".discord.gg") && host !== "remote-auth-gateway.discord.gg";
     } catch { return false; }
   };
-  let heldBack = false;
+  let heldBack = 0;
   const wsSend = WebSocket.prototype.send;
   WebSocket.prototype.send = function(data) {
     if (!isGateway(this.url)) return wsSend.call(this, data);
     let payload = null;
     try { payload = typeof data === "string" ? JSON.parse(data) : null; } catch {}
-    if (payload && (payload.op === 2 || payload.op === 6) && payload.d) deliver(payload.d.token, "gateway");
-    if (!heldBack) {
-      heldBack = true;
-      diag("kept the page from connecting to Discord");
+    if (payload && (payload.op === 2 || payload.op === 6) && payload.d) {
+      deliver(payload.d.token, "gateway");
+      sawLogin(payload.d.token, "gateway op " + payload.op);
     }
+    if (heldBack++ < 6) diag("kept the page from connecting to Discord: held back op " + (payload ? payload.op : "?") + " (" + since() + ")");
   };
 
   // XMLHttpRequest (Discord's page mostly uses this).
   const urls = new WeakMap();
+  const methods = new WeakMap();
   const open = XMLHttpRequest.prototype.open;
   const send = XMLHttpRequest.prototype.send;
   const setHeader = XMLHttpRequest.prototype.setRequestHeader;
   XMLHttpRequest.prototype.open = function(method, url, ...rest) {
     urls.set(this, String(url));
+    methods.set(this, method);
     return open.call(this, method, url, ...rest);
   };
   XMLHttpRequest.prototype.setRequestHeader = function(name, value) {
-    if (allowed(urls.get(this)) && String(name).toLowerCase() === "authorization") deliver(value, "page request");
+    if (allowed(urls.get(this)) && String(name).toLowerCase() === "authorization") {
+      deliver(value, "page request");
+      sawLogin(value, "page request");
+    }
     return setHeader.call(this, name, value);
   };
   XMLHttpRequest.prototype.send = function(...args) {
     if (isTracking(urls.get(this))) { failLocally(this); return; }
+    if (allowed(urls.get(this)) && trace(methods.get(this), urls.get(this))) {
+      const where = shape(urls.get(this));
+      this.addEventListener("loadend", () => { if (this.status >= 400) diag("Discord answered " + this.status + " to the page's " + where); });
+    }
     if (isAuth(urls.get(this))) {
       this.addEventListener("load", () => {
         try { inspectAuth(this.status, typeof this.response === "string" ? this.response : this.responseText); } catch {}
@@ -146,6 +189,8 @@
     if (allowed(url)) {
       const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
       deliver(headers.get("authorization"), "page request");
+      sawLogin(headers.get("authorization"), "page request");
+      trace(init?.method ?? (input instanceof Request ? input.method : "GET"), url);
     }
     const result = originalFetch.apply(this, arguments);
     if (isAuth(url)) {

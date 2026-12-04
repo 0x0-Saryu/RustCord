@@ -94,6 +94,14 @@ fn store_token(id: Id, token: &str) {
     }
 }
 
+/// How the log names a login: the first 8 hex digits of its SHA-256 (the
+/// login page names the logins it sees the same way). Tells two logins apart
+/// without the token being anywhere in the log.
+pub fn token_tag(token: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(token.as_bytes())[..4].iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Whose a token is: Discord's user tokens start with the account's ID in base64.
 pub fn token_user(token: &str) -> Option<Id> {
     let first = token.split('.').next()?;

@@ -542,6 +542,7 @@ impl Launch {
         let accounts = crate::accounts::Saved::load();
         let session = accounts.active.and_then(|id| Some((id, crate::accounts::token(id)?)));
         if let Some((id, token)) = &session {
+            log::info!("login: connecting with the saved login {}", crate::accounts::token_tag(token));
             backend.send(Command::Login { session: LAUNCH_SESSION, account: Some(*id), token: token.clone() });
         }
         Self { accounts, session }
@@ -1324,6 +1325,8 @@ impl RustCord {
                 // one): requests use it from now on, and it is the one kept
                 // for next time.
                 GatewayEvent::TokenRefreshed(token) => {
+                    let old = self.token.as_deref().map(crate::accounts::token_tag).unwrap_or_default();
+                    log::info!("accounts: login {old} replaced by {}", crate::accounts::token_tag(&token));
                     if let Some(id) = self.account.or_else(|| crate::accounts::token_user(&token)) {
                         self.accounts.add(id, &token);
                         log::info!("accounts: Discord replaced the login token; the new one is saved");
@@ -1336,7 +1339,7 @@ impl RustCord {
                     self.conn = ConnState::Failed(e)
                 }
                 GatewayEvent::AuthFailed => {
-                    log::warn!("gateway: Discord rejected the session");
+                    log::warn!("gateway: Discord rejected the session (login {})", self.token.as_deref().map(crate::accounts::token_tag).unwrap_or_default());
                     let name = self.store.me.as_ref().map(|me| me.username.clone());
                     self.account_gone();
                     let text = match name {
@@ -3415,7 +3418,7 @@ impl RustCord {
             token = Some("demo".into());
         }
         if let Some(token) = token {
-            log::info!("login: got a session from the login page");
+            log::info!("login: got login {} from the login page", crate::accounts::token_tag(&token));
             self.retire_login_view();
             self.login_with_token(token);
         }

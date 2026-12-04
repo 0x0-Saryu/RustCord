@@ -861,6 +861,12 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                     log::info!("gateway: connecting");
                     let sent = presence.clone();
                     let emit = move |e: GatewayEvent| {
+                        // Discord retires the old login as it hands over the new
+                        // one: every request from here on sends the new one, not
+                        // only those after the app has heard of it.
+                        if let GatewayEvent::TokenRefreshed(token) = &e {
+                            http2.set_token(token.clone());
+                        }
                         if let GatewayEvent::Dispatch { name, data } = &e {
                             if name == "READY" {
                                 settings_from_ready(data, &sent, &gtx2, &http2, &em2);
