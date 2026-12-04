@@ -19,7 +19,7 @@ pub enum TrayAction {
     Reset,
     Restart,
     Quit,
-    /// A notification of ours was clicked.
+    /// A RustCord notification was clicked.
     Notification,
     /// Linux: the desktop started showing status notifier items again.
     #[cfg(target_os = "linux")]
@@ -527,7 +527,7 @@ mod win {
                 match (lparam & 0xffff) as u32 {
                     WM_LBUTTONUP => send(TrayAction::Open),
                     WM_RBUTTONUP | WM_CONTEXTMENU => show_menu(hwnd),
-                    // NIN_BALLOONUSERCLICK: our notification was clicked.
+                    // NIN_BALLOONUSERCLICK: RustCord's notification was clicked.
                     0x0405 => send(TrayAction::Notification),
                     _ => {}
                 }

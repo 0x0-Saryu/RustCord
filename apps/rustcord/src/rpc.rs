@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-/// Biggest frame we accept (activities are a few hundred bytes).
+/// Biggest frame RustCord accepts (activities are a few hundred bytes).
 const MAX_FRAME: usize = 64 * 1024;
 
 #[derive(Debug, Clone)]
@@ -27,7 +27,7 @@ pub enum RpcEvent {
     Closed { socket: u64 },
 }
 
-/// The user READY reports to games (set once we're logged in).
+/// The user READY reports to games (set once you're logged in).
 pub type SharedUser = Arc<Mutex<Value>>;
 
 #[cfg(windows)]

@@ -281,7 +281,7 @@ pub struct RustCord {
     pub group_leave: Option<crate::ui::group_dm::LeaveGroup>,
     /// People being added to a group DM, until Discord answers.
     pub group_adds: Vec<Id>,
-    /// How many 100-member windows we've subscribed to, per channel.
+    /// How many 100-member windows RustCord has subscribed to, per channel.
     pub member_windows: HashMap<Id, usize>,
     /// Pinned messages popout: (channel, anchor, loaded result).
     pub pins: Option<(Id, Pos2, Option<Result<Vec<Message>, String>>)>,
@@ -311,7 +311,7 @@ pub struct RustCord {
     /// Set when a line of markdown wrapped onto a second row (an embed
     /// whose text wraps is as wide as it can be).
     pub markup_wrapped: std::cell::Cell<bool>,
-    /// The bot button / select / form whose answer we're waiting for.
+    /// The bot button / select / form whose answer RustCord is waiting for.
     pub interaction: Option<crate::ui::interactions::PendingInteraction>,
     /// The message under which "This interaction failed" shows.
     pub interaction_failed: Option<Id>,
@@ -394,22 +394,22 @@ pub struct RustCord {
     pub nitro: Option<Result<Vec<discord::commerce::Subscription>, String>>,
     /// A video quest playing in the in-app player.
     pub quest_video: Option<crate::quest_video::QuestVideo>,
-    /// The voice channel we are in (or joining).
+    /// The voice channel you are in (or joining).
     pub voice: Option<crate::voice_call::VoiceSession>,
-    /// DM / group DM calls Discord told us about (CALL_CREATE / CALL_UPDATE), by channel.
+    /// DM / group DM calls Discord told RustCord about (CALL_CREATE / CALL_UPDATE), by channel.
     pub calls: std::collections::HashMap<Id, crate::voice_call::DmCall>,
-    /// A call we started: ring the others once our side is connected.
+    /// A call you started: ring the others once your side is connected.
     pub ring_when_connected: Option<Id>,
-    /// A video call we started (the DM header's camera button): turn the
-    /// camera on once our side is connected.
+    /// A video call you started (the DM header's camera button): turn the
+    /// camera on once your side is connected.
     pub camera_when_connected: Option<Id>,
     /// The call the last run closed in, offered by the "Reconnect" notice.
     pub last_call: Option<crate::ui::voice_notice::LastCall>,
     /// The call `last-call.json` holds now.
     pub last_call_saved: Option<crate::ui::voice_notice::LastCall>,
-    /// A call we want to start: waiting for Discord to say whether the DM can be rung.
+    /// A call you want to start: waiting for Discord to say whether the DM can be rung.
     pub call_check: Option<Id>,
-    /// Incoming calls we dismissed here (their popup stays away).
+    /// Incoming calls you dismissed here (their popup stays away).
     pub dismissed_calls: std::collections::HashSet<Id>,
     /// Voice & Video preferences, device list, mic test and call view menus.
     pub voice_ui: crate::voice_call::VoiceUi,
@@ -417,7 +417,7 @@ pub struct RustCord {
     pub soundboard: crate::ui::soundboard::Soundboard,
     /// Games' Rich Presence by connection: (application ID, activity).
     pub rpc_activities: std::collections::BTreeMap<u64, (String, serde_json::Value)>,
-    /// What we last put in our presence, so it's only re-sent when it changes.
+    /// What RustCord last put in your presence, so it's only re-sent when it changes.
     pub rpc_sent: Option<Vec<(String, serde_json::Value)>>,
     /// When Spotify was last looked at (for "Listening to Spotify").
     pub spotify_at: Option<Instant>,
@@ -492,7 +492,7 @@ pub struct RustCord {
     pub registry_for: Option<Id>,
     /// What the registry loop was last started with: (sharing, Invisible).
     pub registry_sent: (bool, bool),
-    /// Listen Along: (whose Spotify, the track we last started).
+    /// Listen Along: (whose Spotify, the track RustCord last started).
     pub listen_along: Option<(Id, String)>,
     /// Go Live: your stream, the ones you watch, the screen picker.
     pub go_live: Option<crate::golive::GoLive>,
@@ -1488,7 +1488,7 @@ impl RustCord {
                         self.orbs = orbs;
                     }
                 }
-                // Keep what we had if a refresh fails.
+                // Keep what RustCord had if a refresh fails.
                 Err(e) if !matches!(self.quests, Some(Ok(_))) => self.quests = Some(Err(e)),
                 Err(e) => log::warn!("quests: {e}"),
             },
@@ -1704,7 +1704,7 @@ impl RustCord {
             }
             "THREAD_LIST_SYNC" => self.store.thread_list_sync(&d),
             "THREAD_MEMBERS_UPDATE" => self.store.thread_members_update(&d),
-            // Our own membership of a thread (joined, or its settings changed).
+            // Your own membership of a thread (joined, or its settings changed).
             "THREAD_MEMBER_UPDATE" => {
                 if let Some(id) = Id::from_value(&d["id"]) {
                     self.store.joined_threads.insert(id);
@@ -1763,7 +1763,7 @@ impl RustCord {
                 self.store.typing_stop(channel, author);
                 self.store.insert_message(msg);
                 if Some(author) == self.store.me_id() {
-                    // Our own messages never make a channel unread.
+                    // Your own messages never make a channel unread.
                     self.store.mark_read(channel);
                 } else if pings {
                     self.store.read_states.entry(channel).or_default().mentions += 1;
@@ -1788,8 +1788,8 @@ impl RustCord {
             "MESSAGE_ACK" => self.store.message_ack(&d),
             "GUILD_MEMBER_LIST_UPDATE" => self.store.member_list_update(&d),
             "VOICE_STATE_UPDATE" => {
-                // Discord's "stream started / ended" sounds: someone in our call (or
-                // we) went live or stopped.
+                // Discord's "stream started / ended" sounds: someone in your call (or
+                // you) went live or stopped.
                 let user = Id::from_value(&d["user_id"]);
                 let ours = self.voice.as_ref().filter(|v| v.connected).map(|v| v.channel);
                 let live = |app: &Self| user.and_then(|u| app.store.voice_flags.get(&u)).is_some_and(|f| f.streaming);
@@ -2079,7 +2079,7 @@ impl RustCord {
         NavEntry { guild: self.current_guild, channel: self.current_channel, friends: self.friends_open }
     }
 
-    /// Record where we are for back / forward; call once per frame.
+    /// Record where you are for back / forward; call once per frame.
     pub fn track_navigation(&mut self) {
         let here = self.nav_here();
         if self.nav_current == Some(here) {
@@ -2847,7 +2847,7 @@ impl RustCord {
             return;
         }
         if !cm.loaded || cm.stale {
-            // Show the page we saw last time straight away (from disk) while
+            // Show the page you saw last time straight away (from disk) while
             // the fresh one loads; the fresh page then replaces it.
             if !cm.loaded && cm.list.is_empty() && !self.demo {
                 if let Some(cached) = self.account.and_then(|a| crate::cache::load_messages(a, channel)) {
@@ -3012,7 +3012,7 @@ impl RustCord {
         self.ctx.memory_mut(|mem| mem.request_focus(egui::Id::new(("composer", channel.0))));
     }
 
-    /// Add our reaction if we haven't reacted with this emoji, else remove it.
+    /// Add your reaction if you haven't reacted with this emoji, else remove it.
     pub fn toggle_reaction(&mut self, channel: Id, msg: Id, emoji: ReactionEmoji) {
         let Some(m) = self.store.message(channel, msg) else { return };
         let mine = m.reactions.iter().any(|r| r.me && r.emoji.same(&emoji));
@@ -3162,7 +3162,7 @@ impl RustCord {
         self.theme.apply(&self.ctx);
     }
 
-    /// Your Discord settings arrived (at start, after a change of ours, or
+    /// Your Discord settings arrived (at start, after a change of yours, or
     /// from the gateway when another app changed them: then your status is
     /// left alone, it has its own events).
     pub fn apply_account_settings(&mut self, s: discord::settings_proto::UserSettings, with_status: bool) {
@@ -3956,7 +3956,7 @@ impl eframe::App for RustCord {
             Screen::Login => self.login_ui(ctx),
             Screen::Main => self.main_ui(ctx),
         }
-        // Games the profile cards drew but we don't know yet.
+        // Games the profile cards drew but RustCord doesn't know yet.
         let wanted: Vec<Id> = self.apps_wanted.borrow_mut().drain().filter(|id| self.apps_requested.insert(*id)).collect();
         if !wanted.is_empty() {
             self.backend.send(Command::FetchApps(wanted));

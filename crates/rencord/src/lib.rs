@@ -92,7 +92,7 @@ pub trait Plugin: Send {
         DeleteAction::Remove
     }
 
-    /// We're about to send a typing indicator. Return `false` to suppress it.
+    /// RustCord is about to send a typing indicator. Return `false` to suppress it.
     fn typing(&mut self, _cx: &Cx, _channel: Id) -> bool {
         true
     }

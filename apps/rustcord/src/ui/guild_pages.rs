@@ -1030,7 +1030,7 @@ impl RustCord {
                 ctx.request_repaint_after(Duration::from_secs_f64(secs));
             }
             Ok(v) => {
-                // Remember who we saw (names and colours elsewhere use it).
+                // Remember who RustCord saw (names and colours elsewhere use it).
                 for m in v["members"].as_array().into_iter().flatten() {
                     let mem = &m["member"];
                     if Id::from_value(&mem["user"]["id"]).is_some() {
@@ -1054,7 +1054,7 @@ impl RustCord {
                     m.page = 0;
                 }
                 m.total = v["total_result_count"].as_u64();
-                // Done when a page brings nobody new (or we have everyone).
+                // Done when a page brings nobody new (or RustCord has everyone).
                 m.exhausted = m.rows.len() == before || m.total.is_some_and(|t| m.rows.len() as u64 >= t);
                 if m.exhausted && !m.rows.is_empty() {
                     m.page = m.page.min((m.rows.len() - 1) / m.per_page);
@@ -1063,7 +1063,7 @@ impl RustCord {
                 m.fallback = false;
             }
             Err(e) if self.guild_pages.members.as_ref().is_some_and(|m| m.append) => {
-                // A later page failed: keep what we have.
+                // A later page failed: keep what RustCord has.
                 if let Some(m) = self.guild_pages.members.as_mut() {
                     m.loading = false;
                     m.exhausted = true;
@@ -1448,7 +1448,7 @@ impl RustCord {
         let products: Option<Vec<Product>> = match self.api_result(&tag) {
             None if self.api_busy(&tag) => None,
             Some(Ok(v)) => Some(parse_products(v)),
-            // Not set up (or not available to us): the intro.
+            // Not set up (or not available to you): the intro.
             _ => Some(Vec::new()),
         };
         let empty = products.as_ref().is_some_and(|p| p.is_empty());

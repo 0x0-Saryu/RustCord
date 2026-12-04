@@ -579,7 +579,7 @@ fn script(channel: u64) -> &'static [(u64, &'static str)] {
         C_GENERAL => &[
             (FERRIS, "Welcome to **RustCord** 🦀 a native Discord client written in Rust. No Electron, no web runtime."),
             (CLIPPY, "It looks like you're trying to chat. Would you like help with that?"),
-            (CORRO, "**Rencord** is RustCord's built-in mod system, our own take on Vencord. Open ⚙️ → *Rencord Plugins* to toggle things."),
+            (CORRO, "**Rencord** is RustCord's built-in mod system, RustCord's own take on Vencord. Open ⚙️ → *Rencord Plugins* to toggle things."),
             (FERRIS, "Markdown works: *italics*, __underline__, ~~strike~~, `inline code`, ||spoilers (click me)|| and [masked links](https://www.rust-lang.org)."),
             (CLIPPY, "```rust\nfn main() {\n    println!(\"Hello from RustCord!\");\n}\n```"),
             (CORRO, "> quotes render too\n- and so do\n- bullet lists\n-# and subtext"),

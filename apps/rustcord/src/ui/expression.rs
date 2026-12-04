@@ -1076,7 +1076,7 @@ impl RustCord {
                 let fresh = v["settings"].as_str().and_then(|s| decode_frecency(s).ok());
                 let out_of_date = v["out_of_date"].as_bool() == Some(true);
                 match (fresh, out_of_date, pending) {
-                    // Changed elsewhere meanwhile: apply ours on top, once.
+                    // Changed elsewhere meanwhile: apply RustCord's on top, once.
                     (Some(f), true, Some((gif, add, false))) => {
                         self.compose.frecency = Some(f);
                         self.replay_pending_emoji();

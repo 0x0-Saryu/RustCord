@@ -131,7 +131,7 @@ pub fn set_push_to_talk(key: Option<u32>) {
                 };
                 if want != sending {
                     sending = want;
-                    // (Checked again: the mode may have changed while we looked.)
+                    // (Checked again: the mode may have changed while RustCord looked.)
                     if PTT_KEY.load(Ordering::Acquire) != 0 {
                         voice::set_push_to_talk(Some(sending));
                     }

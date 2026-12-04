@@ -286,7 +286,7 @@ async fn exchange() {
     };
     view_udp.send_to(&probe, view_addr).await.unwrap();
     // Sender-only sessions must keep receiving authenticated RTCP feedback after
-    // discovery. An unrelated media SSRC must not force our encoder's keyframe.
+    // discovery. An unrelated media SSRC must not force a keyframe from RustCord's encoder.
     assert!(ready.load(Ordering::Acquire));
     keyframe.store(false, Ordering::Release);
     let mut feedback = Encryption::new(&[7; 32]);

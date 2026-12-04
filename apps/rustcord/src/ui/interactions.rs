@@ -122,7 +122,7 @@ impl RustCord {
     }
 
     /// The app answered (`ok`) or failed to. True when `nonce` was one of
-    /// ours (a button, select or form; slash commands report on their own).
+    /// RustCord's (a button, select or form; slash commands report on their own).
     pub fn interaction_done(&mut self, nonce: &str, ok: bool) -> bool {
         let mut ours = false;
         if self.interaction.as_ref().is_some_and(|p| p.nonce == nonce) {

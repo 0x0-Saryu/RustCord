@@ -35,7 +35,7 @@ pub(crate) struct Device {
 struct Runtime;
 impl Runtime {
     fn open() -> Result<Self, &'static str> {
-        // SAFETY: Balanced in Drop on the same thread; every caller is a thread of our own.
+        // SAFETY: Balanced in Drop on the same thread; every caller is a thread RustCord owns.
         unsafe {
             CoInitializeEx(None, COINIT_MULTITHREADED)
                 .ok()
@@ -129,7 +129,7 @@ fn on_thread<T: Send + 'static>(
     name: &str,
     work: impl FnOnce() -> Result<T, &'static str> + Send + 'static,
 ) -> Result<T, &'static str> {
-    // A thread of our own has its own COM apartment whatever the caller's thread uses.
+    // A thread RustCord owns has its own COM apartment whatever the caller's thread uses.
     std::thread::Builder::new()
         .name(name.into())
         .spawn(work)
@@ -190,7 +190,7 @@ unsafe fn open(id: u64, want: (u32, u32)) -> Result<(Reader, u32, u32), &'static
         let mut attributes = None;
         MFCreateAttributes(&mut attributes, 1).map_err(|_| OPEN_FAILED)?;
         let attributes = attributes.ok_or(OPEN_FAILED)?;
-        // Colour conversion (and MJPEG decoding) to the BGRA we ask for below.
+        // Colour conversion (and MJPEG decoding) to the BGRA RustCord asks for below.
         attributes
             .SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1)
             .map_err(|_| OPEN_FAILED)?;

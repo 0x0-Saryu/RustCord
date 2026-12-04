@@ -129,7 +129,7 @@ pub fn init() {
 mod windows_crash {
     use std::io::Write;
     use windows_sys::Win32::Foundation::HMODULE;
-    /// Let Windows carry on with its normal crash handling after we've logged.
+    /// Let Windows carry on with its normal crash handling after RustCord has logged.
     const EXCEPTION_CONTINUE_SEARCH: i32 = 0;
     use windows_sys::Win32::System::Diagnostics::Debug::{SetUnhandledExceptionFilter, EXCEPTION_POINTERS};
     use windows_sys::Win32::System::LibraryLoader::{
@@ -668,7 +668,7 @@ mod win_mem {
             }
             CloseHandle(snap);
         }
-        // Ours, then whatever descends from it.
+        // RustCord's process, then whatever descends from it.
         let me = unsafe { GetCurrentProcessId() };
         let mut tree: Vec<ProcessInfo> = all.iter().filter(|p| p.pid == me).cloned().collect();
         let mut i = 0;

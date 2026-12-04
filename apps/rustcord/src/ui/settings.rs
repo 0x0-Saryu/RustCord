@@ -736,7 +736,7 @@ impl RustCord {
             }
             _ => {}
         }
-        // A change to the newer settings store: what we show is already the
+        // A change to the newer settings store: what RustCord shows is already the
         // new value, so only a failure needs handling (ask for the real ones).
         if let Some(Err(e)) = self.api_take("us:proto") {
             self.toast(format!("Couldn't save that setting: {e}"), true);

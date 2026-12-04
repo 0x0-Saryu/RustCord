@@ -237,7 +237,7 @@ mod tests {
         // The header is the same object, base64.
         let decoded: serde_json::Value = serde_json::from_slice(&STANDARD.decode(super_properties()).unwrap()).unwrap();
         assert_eq!(decoded, p);
-        // Integrity fields are the web client's to send, not ours to make up.
+        // Integrity fields are the web client's to send, not RustCord's to make up.
         for forged in ["has_client_mods", "launch_signature", "client_launch_id"] {
             assert!(p.get(forged).is_none(), "{forged}");
         }

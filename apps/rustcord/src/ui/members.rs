@@ -158,7 +158,7 @@ impl RustCord {
                     }
                 }
             }
-            // Near the end of what we have: ask Discord for the next 100.
+            // Near the end of what RustCord has: ask Discord for the next 100.
             let loaded = list.items.len();
             loaded_items = loaded;
             let total = (list.member_count as usize).max(loaded);
@@ -167,7 +167,7 @@ impl RustCord {
             }
             ui.add_space(super::USER_PANEL_SPACE / 2.0);
         });
-        // Only once the windows we asked for are full: in a private channel
+        // Only once the windows RustCord asked for are full: in a private channel
         // Discord's member_count is the whole server's, so "fewer than the
         // total" stayed true and this asked for a window more every frame —
         // and Discord ends the session (4002) when a subscription has more

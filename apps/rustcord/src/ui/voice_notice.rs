@@ -33,7 +33,7 @@ pub fn load(config: Option<&Path>) -> Option<LastCall> {
     serde_json::from_str(&text).ok()
 }
 
-/// Remember the call we're in (`None`: none, the file goes).
+/// Remember the call you're in (`None`: none, the file goes).
 fn save(config: Option<&Path>, call: Option<LastCall>) {
     let Some(file) = path(config) else { return };
     match call {
@@ -52,7 +52,7 @@ fn save(config: Option<&Path>, call: Option<LastCall>) {
 }
 
 impl RustCord {
-    /// Keep `last-call.json` in step with the call we're in. Once a call
+    /// Keep `last-call.json` in step with the call you're in. Once a call
     /// starts, the last session's notice has done its job.
     pub fn last_call_tick(&mut self) {
         if self.demo {
@@ -72,7 +72,7 @@ impl RustCord {
     }
 
     /// The channel to offer, if the notice should show: it was this account's
-    /// call, the channel still exists for us, and we're not in a call.
+    /// call, the channel still exists for you, and you're not in a call.
     fn last_call_channel(&self) -> Option<Id> {
         let call = self.last_call?;
         let mine = self.store.me_id().is_some_and(|me| me.0 == call.user);

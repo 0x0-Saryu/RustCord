@@ -464,7 +464,7 @@ impl BoostsData {
         if self.unlocked.contains_key(&p.sku) {
             return (Status::Active, ends(&p.sku));
         }
-        // Until Discord says what is switched on, the level is what we know.
+        // Until Discord says what is switched on, the level is what RustCord knows.
         match level {
             Some(n) if !self.unlocked_known && tier as usize > n => (Status::Active, None),
             _ => (Status::Inactive, None),

@@ -1,5 +1,5 @@
 //! Voice channels: joining (op 4), collecting the two halves of the voice
-//! credentials (our own VOICE_STATE_UPDATE's session and VOICE_SERVER_UPDATE's
+//! credentials (your own VOICE_STATE_UPDATE's session and VOICE_SERVER_UPDATE's
 //! token / endpoint), running the call through the `voice` crate, the
 //! "Voice Connected" panel above the user panel (with its connection stats),
 //! and the Voice & Video preferences. The call view is in `ui/call.rs`.
@@ -28,12 +28,12 @@ pub const HANG_UP: &str = "\u{E778}";
 pub const WAVEFORM: &str = "\u{F61F}";
 pub const LOCK: &str = "\u{E72E}";
 
-/// Joining: how long Discord gets to give us a working call.
+/// Joining: how long Discord gets to give you a working call.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(20);
 /// Waits before each automatic rejoin after a call dropped (like Discord's client).
 const REJOIN_BACKOFF: [Duration; 5] =
     [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8), Duration::from_secs(15)];
-/// How long a rejoin waits for Discord to confirm we left before joining anyway.
+/// How long a rejoin waits for Discord to confirm you left before joining anyway.
 const LEAVE_WAIT: Duration = Duration::from_secs(3);
 /// A call that stayed up this long starts its next drop from the first attempt again.
 const STABLE_AFTER: Duration = Duration::from_secs(30);
@@ -47,7 +47,7 @@ fn next_gen() -> u64 {
 }
 
 /// An automatic rejoin in progress: leave (op 4 with no channel), wait for Discord to
-/// confirm (it ignores a join for a channel it thinks we're in), then join again.
+/// confirm (it ignores a join for a channel it thinks you're in), then join again.
 pub struct Rejoin {
     /// When to send the leave.
     pub due: Instant,
@@ -68,12 +68,12 @@ pub struct VoiceSession {
     pub channel: Id,
     /// Generation of the running call (see `next_gen`).
     pub gen: u64,
-    /// When we last asked to join (op 4), for the join timeout.
+    /// When RustCord last asked to join (op 4), for the join timeout.
     pub joined_at: Instant,
     /// Rejoins since the call last stayed up for `STABLE_AFTER`.
     pub attempt: usize,
     pub rejoin: Option<Rejoin>,
-    /// A leave we sent ourselves (rejoin): its "left the channel" update isn't the end.
+    /// A leave RustCord sent itself (rejoin): its "left the channel" update isn't the end.
     pub leave_pending: bool,
     /// When the current connection came up (the call timer keeps `connected_at`).
     pub up_since: Option<Instant>,
@@ -95,7 +95,7 @@ pub struct VoiceSession {
     /// Where connecting stands (`VoiceEvent::Progress`), shown while not connected.
     pub phase: &'static str,
     /// The main gateway session this call was joined under. A READY for a *new* session
-    /// takes the voice session with it (rejoin); the READY of the session we joined
+    /// takes the voice session with it (rejoin); the READY of the session RustCord joined
     /// under (joining right after connecting) does not.
     pub gateway_session: Option<String>,
     /// The outgoing bitrate last handed to the call (`voice_bitrate`).
@@ -456,7 +456,7 @@ impl RustCord {
         }
     }
 
-    /// CALL_CREATE / CALL_UPDATE / CALL_DELETE: a call in one of our DMs.
+    /// CALL_CREATE / CALL_UPDATE / CALL_DELETE: a call in one of your DMs.
     pub fn call_dispatch(&mut self, name: &str, d: &Value) {
         let Some(channel) = Id::from_value(&d["channel_id"]) else { return };
         if name == "CALL_DELETE" {
@@ -476,7 +476,7 @@ impl RustCord {
     }
 
     /// The DM header's video call button: the call, with the camera on once
-    /// we're connected (Windows only, where RustCord has a camera).
+    /// you're connected (Windows only, where RustCord has a camera).
     pub fn start_dm_video_call(&mut self, channel: Id) {
         let already_in = self.voice.as_ref().is_some_and(|v| v.channel == channel);
         self.start_dm_call(channel);
@@ -492,7 +492,7 @@ impl RustCord {
         }
     }
 
-    /// The DM header's call button: start the call (Discord rings the others once our
+    /// The DM header's call button: start the call (Discord rings the others once your
     /// side is up), or join / show the one that's running.
     pub fn start_dm_call(&mut self, channel: Id) {
         if self.voice.as_ref().is_some_and(|v| v.channel == channel) {
@@ -515,7 +515,7 @@ impl RustCord {
         self.api("call-check", reqwest::Method::GET, format!("/channels/{channel}/call"), None);
     }
 
-    /// Someone is calling: the DM whose call rings us (not one we're in or dismissed).
+    /// Someone is calling: the DM whose call rings you (not one you're in or dismissed).
     pub fn incoming_call(&self) -> Option<Id> {
         let me = self.store.me_id()?;
         let in_voice = self.voice.as_ref().map(|v| v.channel);
@@ -543,17 +543,17 @@ impl RustCord {
         self.api("call-stop-ringing", reqwest::Method::POST, format!("/channels/{channel}/call/stop-ringing"), Some(serde_json::json!({})));
     }
 
-    /// A DM shows its call area: a call is running there, or we're in voice there.
+    /// A DM shows its call area: a call is running there, or you're in voice there.
     pub fn dm_call_visible(&self, channel: Id) -> bool {
         self.calls.contains_key(&channel) || self.voice.as_ref().is_some_and(|v| v.channel == channel) || self.store.voice.get(&channel).is_some_and(|l| !l.is_empty())
     }
 
-    /// Rings the others once a call we started is connected, and keeps Discord's looping
-    /// call sounds going: "ringing" while someone calls us, "calling" while we wait alone
+    /// Rings the others once a call you started is connected, and keeps Discord's looping
+    /// call sounds going: "ringing" while someone calls you, "calling" while you wait alone
     /// in a call that still rings somebody. Cheap; runs every frame.
     pub fn calls_tick(&mut self) {
         // Developer aid for screenshots: RUSTCORD_DEV_CALL=incoming | outgoing pretends
-        // the open DM has a call that rings us / the other person. Nothing is sent.
+        // the open DM has a call that rings you / the other person. Nothing is sent.
         if let (Ok(kind), Some(channel), Some(me)) = (crate::diagnostics::dev_var("RUSTCORD_DEV_CALL"), self.current_channel.filter(|_| self.current_guild.is_none()), self.store.me_id()) {
             if !self.calls.contains_key(&channel) && !self.dismissed_calls.contains(&channel) {
                 let other = self.store.channels.get(&channel).and_then(|c| c.recipients.first().map(|u| u.id));
@@ -642,7 +642,7 @@ impl RustCord {
         self.backend.send(Command::SpotifyPoll { share, user, fresh });
     }
 
-    /// Put the games' Rich Presence in our presence, unless "Share your detected
+    /// Put the games' Rich Presence in your presence, unless "Share your detected
     /// activities with others" is off. Only sends when something changed.
     pub fn sync_rpc_presence(&mut self) {
         let share = self.discord_setting("show_current_game", true);
@@ -738,7 +738,7 @@ impl RustCord {
         self.backend.send(Command::VoiceState { guild, channel: Some(channel), mute: self.self_mute, deaf: self.self_deaf });
     }
 
-    /// Show the call we're in: the voice channel's page (a DM call shows the DM).
+    /// Show the call you're in: the voice channel's page (a DM call shows the DM).
     pub fn open_call_view(&mut self) {
         let Some((guild, channel)) = self.voice.as_ref().map(|v| (v.guild, v.channel)) else { return };
         self.current_guild = guild;
@@ -785,7 +785,7 @@ impl RustCord {
         self.voice_mute_changed();
     }
 
-    /// VOICE_STATE_UPDATE / VOICE_SERVER_UPDATE: our side of the call.
+    /// VOICE_STATE_UPDATE / VOICE_SERVER_UPDATE: your side of the call.
     pub fn voice_dispatch(&mut self, name: &str, d: &Value) {
         let me = self.store.me_id();
         let my_session = self.store.session_id.clone();
@@ -808,7 +808,7 @@ impl RustCord {
                     return;
                 }
                 match Id::from_value(&d["channel_id"]) {
-                    // Our own leave during a rejoin: not the end of the call.
+                    // RustCord's own leave during a rejoin: not the end of the call.
                     None if v.leave_pending => {
                         v.leave_pending = false;
                         if let Some(r) = v.rejoin.as_mut() {
@@ -911,7 +911,7 @@ impl RustCord {
     }
 
     /// A new gateway session (READY after the old one expired) took the voice
-    /// session with it: rejoin the channel we were in.
+    /// session with it: rejoin the channel you were in.
     pub fn voice_after_ready(&mut self) {
         // Already in voice from another device (or an earlier session)?
         if let Some(me) = self.store.me_id() {
@@ -994,7 +994,7 @@ impl RustCord {
 
     pub fn on_voice_event(&mut self, gen: u64, e: voice::VoiceEvent) {
         let Some(v) = self.voice.as_mut() else { return };
-        // A call we already replaced or stopped.
+        // A call RustCord already replaced or stopped.
         if gen != v.gen {
             return;
         }
@@ -1027,7 +1027,7 @@ impl RustCord {
                 log::info!("voice: {phase} (call {gen}, {} ms after the join)", v.joined_at.elapsed().as_millis());
                 v.phase = phase;
             }
-            // Others coming and going, once we're in (the roster at join time is silent).
+            // Others coming and going, once you're in (the roster at join time is silent).
             // (Discord stays quiet in channels of more than 25 people.)
             voice::VoiceEvent::UserJoined(_) | voice::VoiceEvent::UserLeft(_) if v.connected => {
                 let people = self.store.voice.get(&v.channel).map_or(0, Vec::len);
@@ -1039,7 +1039,7 @@ impl RustCord {
             voice::VoiceEvent::Disconnected { reason } => {
                 log::info!("voice: disconnected ({reason:?}, call {gen})");
                 match reason {
-                    // We stopped it ourselves.
+                    // RustCord stopped it itself.
                     None => {}
                     // Discord ended this device's call on purpose (moved to another device,
                     // disconnected by a moderator, channel deleted): don't fight it.
@@ -1065,7 +1065,7 @@ impl RustCord {
         }
     }
 
-    /// Is `user` talking in the call we're in?
+    /// Is `user` talking in the call you're in?
     pub fn is_speaking(&self, user: Id) -> bool {
         self.voice.as_ref().is_some_and(|v| v.speaking.contains(&user.0))
     }

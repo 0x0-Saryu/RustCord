@@ -40,14 +40,14 @@ enum Entry {
     Failed(String, Instant),
 }
 
-/// Our own URI tweaks live in the fragment (`#.gif`, `#still`): the server
+/// RustCord's own URI tweaks live in the fragment (`#.gif`, `#still`): the server
 /// never sees it, so cache and fetch by the URL without it.
 fn without_fragment(uri: &str) -> &str {
     uri.split('#').next().unwrap_or(uri)
 }
 
 /// Per-frame URIs of animations → the animation: `x.gif#12` → `x.gif`
-/// (egui's GIF frames), `x.mp4#vframe=3` → `x.mp4` (our GIF videos).
+/// (egui's GIF frames), `x.mp4#vframe=3` → `x.mp4` (RustCord's GIF videos).
 fn gif_base(uri: &str) -> Option<&str> {
     if let Some((base, _)) = crate::video::split_frame_uri(uri) {
         return Some(base);
@@ -158,7 +158,7 @@ impl ImageLoader for FastImages {
 
     fn load(&self, ctx: &egui::Context, uri: &str, _: SizeHint) -> ImageLoadResult {
         let web = uri.starts_with("https://");
-        // The player's frames and SVGs aren't ours. (A GIF is: its first frame.)
+        // The player's frames and SVGs aren't this loader's. (A GIF is: its first frame.)
         let path = without_fragment(uri).split('?').next().unwrap_or(uri);
         let video_frame = crate::video::split_frame_uri(uri).is_some();
         if !web || video_frame || path.ends_with(".svg") {
@@ -309,7 +309,7 @@ impl TextureLoader for LruTextures {
                 return Ok(TexturePoll::Ready { texture });
             }
             // The clip moved on: replace the pixels in the same texture.
-            // Until the frame is decoded, keep showing the one we have.
+            // Until the frame is decoded, keep showing the one RustCord has.
             return match ctx.try_load_image(uri, hint)? {
                 ImagePoll::Pending { .. } => Ok(TexturePoll::Ready { texture }),
                 ImagePoll::Ready { image } => {

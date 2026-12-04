@@ -834,7 +834,7 @@ impl RustCord {
         }
     }
 
-    /// Add our reaction (never removes; the picker and menu always add).
+    /// Add your reaction (never removes; the picker and menu always add).
     pub fn add_reaction(&mut self, channel: Id, msg: Id, emoji: ReactionEmoji) {
         let already = self
             .store
@@ -1074,7 +1074,7 @@ impl RustCord {
 
     /// Whether you may pin and unpin in `channel`: always in DMs and group
     /// DMs; in a server with Manage Messages or Discord's newer Pin Messages
-    /// (the channel's overwrites applied when we know them).
+    /// (the channel's overwrites applied when RustCord knows them).
     pub fn can_pin(&self, channel: Id) -> bool {
         const MANAGE_MESSAGES: u64 = 1 << 13;
         const PIN_MESSAGES: u64 = 1 << 51;
@@ -1127,7 +1127,7 @@ impl RustCord {
 
     // ---- status -------------------------------------------------------------
 
-    /// Set our status ("online" | "idle" | "dnd" | "invisible") and custom status.
+    /// Set your status ("online" | "idle" | "dnd" | "invisible") and custom status.
     pub fn set_status(&mut self, status: &str, custom: Option<discord::settings_proto::CustomStatus>) {
         self.store.my_status = status.to_string();
         self.store.my_custom = custom.clone();

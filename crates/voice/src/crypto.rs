@@ -67,7 +67,7 @@ pub(crate) struct Rtp {
     pub transport_sequence: Option<u16>,
     pub payload: Vec<u8>,
 }
-/// Feedback for our video SSRC, returned only after the whole compound packet validates.
+/// Feedback for RustCord's video SSRC, returned only after the whole compound packet validates.
 #[derive(Default)]
 pub(crate) struct Feedback {
     pub keyframe: bool,
@@ -110,7 +110,7 @@ impl Encryption {
     pub fn seal_rtcp(&mut self, header: &[u8; 8], body: &[u8]) -> Result<Vec<u8>, &'static str> {
         self.seal_packet(header, body)
     }
-    /// Authenticate RTCP feedback before honoring a PLI for our video SSRC.
+    /// Authenticate RTCP feedback before honoring a PLI for RustCord's video SSRC.
     /// As with `seal_rtcp`, only the first eight bytes remain clear on the wire.
     #[cfg(test)]
     pub fn requests_keyframe(&self, packet: &[u8], video_ssrc: u32) -> bool {
@@ -569,7 +569,7 @@ impl Dave {
             return Err("DAVE proposals exceed the signaling budget");
         }
         // DAVE initial group creation ignores proposals until the external sender
-        // and protocol context have established our local group.
+        // and protocol context have established RustCord's local group.
         if self.session.group().is_none() {
             return Ok(None);
         }

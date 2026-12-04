@@ -83,7 +83,7 @@ pub enum UiAction {
     MarkRead(Id),
     /// Scrolled up to the NEW line: the bar has done its job.
     HideNewBar(Id),
-    /// Open a thread (fetched first if we don't know it yet).
+    /// Open a thread (fetched first if RustCord doesn't know it yet).
     OpenThread(Id),
     /// Rencord's MessageSelect: check a message off (or un-check it).
     PickMessage { channel: Id, msg: Id },
@@ -690,7 +690,7 @@ fn upload_tile(ui: &mut Ui, t: &crate::style::Theme, u: &crate::features::Pendin
 
 impl RustCord {
     pub fn chat_ui(&mut self, ui: &mut Ui) {
-        // A thread we had to fetch before opening it.
+        // A thread RustCord had to fetch before opening it.
         match self.api_take("open-thread") {
             Some(Ok(v)) => {
                 self.store.upsert_channel(&v);
@@ -1149,7 +1149,7 @@ impl RustCord {
             return;
         }
         // Taken out of the input, so a text selection or the message box
-        // doesn't copy over ours.
+        // doesn't copy over RustCord's.
         let (copy, clear) = self.ctx.input_mut(|i| {
             let before = i.events.len();
             i.events.retain(|e| !matches!(e, egui::Event::Copy));
@@ -2423,7 +2423,7 @@ impl RustCord {
         m.guild_id.or_else(|| self.store.channels.get(&m.channel_id).and_then(|c| c.guild_id))
     }
 
-    /// The author's roles here: from the message, else what we know of them.
+    /// The author's roles here: from the message, else what RustCord knows of them.
     fn author_roles(&self, m: &Message) -> Vec<Id> {
         if let Some(mem) = &m.member {
             return mem.roles.clone();
@@ -2855,7 +2855,7 @@ impl RustCord {
     /// AutoMod's messages (type 24), drawn like Discord's: a raid alert card
     /// ("Unusual Mention Activity Detected", what it did, Remove
     /// Restrictions / Configure Settings), or "AutoMod has blocked a message"
-    /// with the blocked text and the rule. False if it isn't one we know.
+    /// with the blocked text and the rule. False if it isn't one RustCord knows.
     fn automod_ui(&self, ui: &mut Ui, m: &Message, actions: &mut Vec<UiAction>) -> bool {
         let t = &self.theme;
         let Some(e) = m.embeds.first() else { return false };
@@ -3585,7 +3585,7 @@ impl RustCord {
                     }
                     Inline::Channel(id) => {
                         // Discord: the channel's icon (# or a speaker) and its
-                        // name; one we can't see is "# unknown" and inert.
+                        // name; one you can't see is "# unknown" and inert.
                         let known = self.store.channels.get(id);
                         let voice = known.is_some_and(|c| matches!(c.kind, 2 | 13));
                         let glyph = if voice { icon::VOICE } else { icon::HASH };

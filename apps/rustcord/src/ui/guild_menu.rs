@@ -816,7 +816,7 @@ impl RustCord {
 
     fn threads_dialog(&mut self, ctx: &egui::Context, g: Id) -> bool {
         let t = self.theme.clone();
-        // Active threads the gateway told us about, newest first, by channel.
+        // Active threads the gateway told RustCord about, newest first, by channel.
         let mut threads: Vec<(String, Id, String, u32)> = self
             .store
             .channels

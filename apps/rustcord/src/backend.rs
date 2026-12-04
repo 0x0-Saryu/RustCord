@@ -111,7 +111,7 @@ pub enum Command {
     FetchShop,
     /// Nitro subscriptions (for Nitro Home).
     FetchNitro,
-    /// Ask the gateway to put us in (or take us out of: `channel` None) a
+    /// Ask the gateway to put you in (or take you out of: `channel` None) a
     /// voice channel: op 4.
     VoiceState { guild: Option<Id>, channel: Option<Id>, mute: bool, deaf: bool },
     /// Both halves of the voice credentials arrived: start the call.
@@ -131,7 +131,7 @@ pub enum Command {
     /// Who READY tells Rich Presence programs they talk to.
     RpcUser(serde_json::Value),
     /// The games' Rich Presence activities now (application ID, RPC activity):
-    /// resolved (name, images) and put in our presence. Empty clears them.
+    /// resolved (name, images) and put in your presence. Empty clears them.
     RpcActivities(Vec<(String, serde_json::Value)>),
     /// How loud one person plays (0.0–2.0; 0 for a local mute). Kept for later calls too.
     VoiceUserVolume { user: Id, volume: f32 },
@@ -179,7 +179,7 @@ pub enum Command {
     StreamDelete(String),
     /// Op 22.
     StreamSetPaused { key: String, paused: bool },
-    /// Open our stream's media connection (needs the running call).
+    /// Open your stream's media connection (needs the running call).
     GoLiveConnect { gen: u64, cfg: voice::StreamConfig, source: voice::ScreenSource, quality: voice::StreamQuality, audio: bool },
     /// Open a watched stream's media connection.
     WatchConnect { gen: u64, cfg: voice::StreamConfig },
@@ -250,9 +250,9 @@ pub enum Event {
     CameraFeeds(std::sync::Arc<voice::CameraFeeds>),
     /// The camera: on (its handle, for the preview), off, or why it couldn't start.
     Camera(Result<Option<std::sync::Arc<voice::Camera>>, String>),
-    /// A Go Live connection (ours or one we watch) changed, with its generation.
+    /// A Go Live connection (yours or one you watch) changed, with its generation.
     Stream(u64, voice::StreamEvent),
-    /// A Go Live connection started: its handle (ours, or the one we watch).
+    /// A Go Live connection started: its handle (yours, or the one you watch).
     StreamHandle(u64, Option<std::sync::Arc<voice::StreamHandle>>, Option<std::sync::Arc<voice::WatchHandle>>),
     /// The account as of the last session (from disk), to show while the
     /// gateway connects. Ignored once the real READY has arrived.
@@ -731,10 +731,10 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
     let mut http = Http::new(None);
     let mut gateway: Option<UnboundedSender<GatewayCommand>> = None;
     let mut registry: Option<JoinHandle<()>> = None;
-    // The voice call, and where we are (to resend op 4 on mute / deafen).
+    // The voice call, and where you are (to resend op 4 on mute / deafen).
     let mut call: Option<voice::VoiceHandle> = None;
     let mut voice_where: Option<(Option<Id>, Id, bool, bool)> = None;
-    // Our camera is on in the call (voice states say so: `self_video`).
+    // Your camera is on in the call (voice states say so: `self_video`).
     let mut video_on = false;
     let voice_state = |guild: Option<Id>, channel: Option<Id>, mute: bool, deaf: bool, video: bool| {
         serde_json::json!({
@@ -755,7 +755,7 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
     // Discord hands back a token with each ack; the next ack sends it.
     let ack_token: std::sync::Arc<tokio::sync::Mutex<Option<String>>> = Default::default();
     // Rich Presence: the local discord-ipc pipe, and the games' activities as
-    // they go into our presence (with a generation so a slow lookup can't
+    // they go into your presence (with a generation so a slow lookup can't
     // overwrite a newer update).
     let rpc_user: crate::rpc::SharedUser = std::sync::Arc::new(std::sync::Mutex::new(serde_json::Value::Null));
     let rpc_extra: std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>> = Default::default();

@@ -39,8 +39,8 @@ pub struct ForumState {
     posts: Vec<Id>,
     /// Each post's first message, for the preview line and thumbnail.
     first: HashMap<Id, Message>,
-    /// Posts Discord listed for us (so a missing first message means it was
-    /// deleted, not that we haven't asked).
+    /// Posts Discord listed for RustCord (so a missing first message means it was
+    /// deleted, not that RustCord hasn't asked).
     listed: std::collections::HashSet<Id>,
     has_more: bool,
     loaded: bool,
@@ -617,7 +617,7 @@ impl RustCord {
 
                     // ---- the posts ----
                     // Active posts first: the ones Discord listed, and any the
-                    // gateway has told us of since (a post made just now).
+                    // gateway has told RustCord of since (a post made just now).
                     let by_creation = self.forum.by_creation;
                     let tags = &self.forum.tags;
                     let mut posts: Vec<&Channel> = self

@@ -327,7 +327,7 @@ pub fn install(ctx: &egui::Context) {
 /// itself: any image whose URI ends in ".gif" or has ".gif#" in it gets
 /// "#<frame>" added and goes to egui_extras' GIF loader, which decodes the
 /// whole file on the UI thread, keeps every frame at full size, and wakes the
-/// window at each GIF's own pace. Our frame URI of a GIF file with no query
+/// window at each GIF's own pace. RustCord's frame URI of a GIF file with no query
 /// ("x.gif#vframe=12") looked like that: egui then decoded the whole GIF once
 /// per frame *number* (hundreds of MB for a few GIFs, a stall each time) and
 /// redrew ~100 times a second. So a clip's key never looks like a GIF to
@@ -348,7 +348,7 @@ pub fn clip_key(url: &str) -> std::borrow::Cow<'_, str> {
         key.push(if path.contains('?') { '&' } else { '?' });
     }
     if let Some(f) = fragment {
-        // (Fragments are ours, never sent: anything will do there.)
+        // (Fragments are RustCord's, never sent: anything will do there.)
         key.push('#');
         key.push_str(&f.replace(".gif#", ".gif~#"));
         if f.ends_with(".gif") {
@@ -698,7 +698,7 @@ pub fn mp4_frames_ctl(
                     Err(_) => sample.ConvertToContiguousBuffer().map_err(e)?,
                 };
                 let mut rgba = vec![0u8; aw * ah * 4];
-                // BGRX row `y` (top-down) → our RGBA row.
+                // BGRX row `y` (top-down) → RustCord's RGBA row.
                 let mut put_row = |y: usize, src: &[u8]| {
                     for x in 0..aw.min(src.len() / 4) {
                         let (s, d) = (x * 4, (y * aw + x) * 4);

@@ -1062,7 +1062,7 @@ pub struct Channel {
     pub is_message_request_timestamp: Option<String>,
     /// A message request Discord filed as spam.
     pub is_spam: bool,
-    /// Channel flags: threads 2 = pinned post; any 131072 = a channel we may
+    /// Channel flags: threads 2 = pinned post; any 131072 = a channel you may
     /// not see, sent with its name blanked.
     #[serde(deserialize_with = "null_default")]
     pub flags: u32,

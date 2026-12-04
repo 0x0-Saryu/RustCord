@@ -88,7 +88,7 @@ pub struct MemberList {
     pub group_counts: HashMap<String, u32>,
 }
 
-/// What we know of someone's membership in a server (for name colours,
+/// What RustCord knows of someone's membership in a server (for name colours,
 /// nicknames and role icons in chat).
 #[derive(Clone, Debug, Default)]
 pub struct MemberInfo {
@@ -169,7 +169,7 @@ fn murmur3(bytes: &[u8]) -> u32 {
     hash ^ (hash >> 16)
 }
 
-/// Where we've read up to in a channel, and unread mentions.
+/// Where you've read up to in a channel, and unread mentions.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ReadState {
     pub last_read: Option<Id>,
@@ -214,7 +214,7 @@ pub struct Store {
     pub guilds: HashMap<Id, GuildState>,
     pub channels: HashMap<Id, Channel>,
     pub messages: HashMap<Id, ChannelMessages>,
-    /// Our own role ids per guild, for permission checks.
+    /// Your own role ids per guild, for permission checks.
     pub my_roles: HashMap<Id, Vec<Id>>,
     pub users: HashMap<Id, User>,
     pub typing: HashMap<Id, Vec<Typist>>,
@@ -223,7 +223,7 @@ pub struct Store {
     pub muted_channels: HashSet<Id>,
     /// When a timed channel mute ends (RFC 3339), for "Muted until …".
     pub channel_mute_until: HashMap<Id, String>,
-    /// Threads we are a member of (Discord lists these under their channel).
+    /// Threads you are a member of (Discord lists these under their channel).
     pub joined_threads: HashSet<Id>,
     /// DMs pinned to the top of the list. Discord keeps this as the FAVORITED flag
     /// (2048) of the DM's channel override in the private ("@me") notification settings.
@@ -245,14 +245,14 @@ pub struct Store {
     pub folders: Vec<Folder>,
     /// Pinned DMs and the Favourites server (account settings).
     pub favorites: discord::settings_proto::Favorites,
-    /// Our own status and custom status.
+    /// Your own status and custom status.
     pub my_status: String,
     pub my_custom: Option<CustomStatus>,
     /// Lazy member lists by (guild, list id).
     pub member_lists: HashMap<(Id, String), MemberList>,
     /// Known server members by (guild, user).
     pub members: HashMap<(Id, Id), MemberInfo>,
-    /// Members already asked for (op 8), so we don't ask twice.
+    /// Members already asked for (op 8), so RustCord doesn't ask twice.
     pub members_requested: HashSet<(Id, Id)>,
     /// Who's in which voice channel: channel → users.
     pub voice: HashMap<Id, Vec<Id>>,
@@ -450,7 +450,7 @@ impl Store {
             }
         }
 
-        // Our own status from the sessions list (what other clients show us as).
+        // Your own status from the sessions list (what other clients show you as).
         if let Some(s) = d["sessions"].as_array().and_then(|a| a.first()) {
             if let Some(st) = s["status"].as_str() {
                 self.my_status = st.to_string();
@@ -598,7 +598,7 @@ impl Store {
             channel_ids.push(c.id);
             self.channels.insert(c.id, c);
         }
-        // Active threads we're in come with the server.
+        // Active threads you're in come with the server.
         for t in g["threads"].as_array().into_iter().flatten() {
             if let Ok(mut c) = Channel::deserialize(t) {
                 c.guild_id = Some(id);
@@ -609,8 +609,8 @@ impl Store {
                 self.channels.insert(c.id, c);
             }
         }
-        // Our roles here (classic READY / GUILD_CREATE list our own member),
-        // needed to hide channels we can't see.
+        // Your roles here (classic READY / GUILD_CREATE list your own member),
+        // needed to hide channels you can't see.
         if let Some(me) = self.me_id() {
             for m in g["members"].as_array().into_iter().flatten() {
                 let uid = Id::from_value(&m["user"]["id"]).or_else(|| Id::from_value(&m["user_id"]));
@@ -640,7 +640,7 @@ impl Store {
 
     pub fn upsert_channel(&mut self, v: &Value) {
         let Ok(ch) = Channel::deserialize(v) else { return };
-        // A thread sent with our membership of it: we're in it.
+        // A thread sent with your membership of it: you're in it.
         if v["member"].is_object() && channel_kind::is_thread(ch.kind) {
             self.joined_threads.insert(ch.id);
         }
@@ -688,7 +688,7 @@ impl Store {
     }
 
     /// THREAD_LIST_SYNC: the active threads of a server (or of the channels
-    /// named), and which of them we're in.
+    /// named), and which of them you're in.
     pub fn thread_list_sync(&mut self, v: &Value) {
         let gid = Id::from_value(&v["guild_id"]);
         for t in v["threads"].as_array().into_iter().flatten() {
@@ -705,8 +705,8 @@ impl Store {
         }
     }
 
-    /// THREAD_MEMBERS_UPDATE: people joined or left a thread; we only track
-    /// ourselves.
+    /// THREAD_MEMBERS_UPDATE: people joined or left a thread; RustCord only
+    /// tracks your own.
     pub fn thread_members_update(&mut self, v: &Value) {
         let (Some(id), Some(me)) = (Id::from_value(&v["id"]), self.me_id()) else { return };
         if v["added_members"].as_array().into_iter().flatten().any(|m| Id::from_value(&m["user_id"]) == Some(me)) {
@@ -717,7 +717,7 @@ impl Store {
         }
     }
 
-    /// A channel RustCord can open: one we know, of a kind Discord's channel
+    /// A channel RustCord can open: one it knows, of a kind Discord's channel
     /// list shows (so not the server hub), or a thread.
     pub fn can_open(&self, id: Id) -> bool {
         self.channels.get(&id).is_some_and(|c| {
@@ -766,7 +766,7 @@ impl Store {
 
     // ---- permissions ----------------------------------------------------
 
-    /// Our server-wide permissions (all of them for the owner / admins).
+    /// Your server-wide permissions (all of them for the owner / admins).
     pub fn guild_perms(&self, gid: Id) -> u64 {
         let (Some(g), Some(me)) = (self.guilds.get(&gid), self.me_id()) else { return 0 };
         if g.guild.owner_id == Some(me) {
@@ -799,7 +799,7 @@ impl Store {
         g.guild.owner_id.filter(|_| !hoisted_admin)
     }
 
-    /// Position of our highest role (roles below it are ones we can manage).
+    /// Position of your highest role (roles below it are ones you can manage).
     pub fn my_top_role(&self, gid: Id) -> i64 {
         let Some(g) = self.guilds.get(&gid) else { return 0 };
         if g.guild.owner_id.is_some() && g.guild.owner_id == self.me_id() {
@@ -815,12 +815,12 @@ impl Store {
         ch.permission_overwrites.iter().any(|o| o.id == g && !o.is_member() && o.deny_bits() & permissions::VIEW_CHANNEL != 0)
     }
 
-    /// Whether we can see a channel. Unknown data errs on showing it.
+    /// Whether you can see a channel. Unknown data errs on showing it.
     pub fn can_view(&self, ch: &Channel) -> bool {
         self.channel_perms(ch).map_or(true, |p| p & permissions::VIEW_CHANNEL != 0)
     }
 
-    /// Whether we may post in a channel (DMs: yes). Unknown data errs on yes.
+    /// Whether you may post in a channel (DMs: yes). Unknown data errs on yes.
     pub fn can_send(&self, ch: &Channel) -> bool {
         const SEND_IN_THREADS: u64 = 1 << 38;
         let thread = channel_kind::is_thread(ch.kind);
@@ -851,17 +851,17 @@ impl Store {
         has(ADD_REACTIONS)
     }
 
-    /// Our permissions in a server channel, overwrites applied (Discord's
-    /// algorithm: @everyone, roles, member). None for DMs or when we don't
+    /// Your permissions in a server channel, overwrites applied (Discord's
+    /// algorithm: @everyone, roles, member). None for DMs or when RustCord doesn't
     /// know enough yet.
     pub fn channel_perms(&self, ch: &Channel) -> Option<u64> {
         let base = self.base_perms(ch.guild_id?)?;
         self.channel_perms_from(ch, base)
     }
 
-    /// Our server-wide permissions before any channel overwrite (@everyone
-    /// plus our roles), `u64::MAX` for the owner and administrators. None
-    /// when we don't know enough yet. The same for every channel of a
+    /// Your server-wide permissions before any channel overwrite (@everyone
+    /// plus your roles), `u64::MAX` for the owner and administrators. None
+    /// when RustCord doesn't know enough yet. The same for every channel of a
     /// server, so callers scanning many channels compute it once.
     pub fn base_perms(&self, gid: Id) -> Option<u64> {
         let (g, me) = (self.guilds.get(&gid)?, self.me_id()?);
@@ -986,10 +986,10 @@ impl Store {
             .channels
             .iter()
             .filter_map(|id| self.channels.get(id))
-            // (Discord's list: no server hub, nothing it sent us blanked.)
+            // (Discord's list: no server hub, nothing it sent RustCord blanked.)
             .filter(|c| channel_kind::is_listed(c.kind) && c.flags & Channel::FLAG_OBFUSCATED == 0)
             .collect();
-        // A channel's row, then the threads of it we're in.
+        // A channel's row, then the threads of it you're in.
         // (Grouped once: this runs every frame, for every channel.)
         let mut threads: HashMap<Id, Vec<&Channel>> = HashMap::new();
         for t in self.joined_threads.iter().filter_map(|id| self.channels.get(id)).filter(|t| t.guild_id == Some(gid) && !t.archived()) {
@@ -1067,7 +1067,7 @@ impl Store {
         dms.into_iter().map(|c| c.id).collect()
     }
 
-    /// Favourited server channels we can still see (the Favourites server).
+    /// Favourited server channels you can still see (the Favourites server).
     pub fn favorite_channels(&self) -> Vec<&discord::settings_proto::Favorite> {
         self.favorites
             .channels
@@ -1099,7 +1099,7 @@ impl Store {
 
     // ---- read states ------------------------------------------------------
 
-    /// New messages since we last read the channel?
+    /// New messages since you last read the channel?
     pub fn is_unread(&self, ch: Id) -> bool {
         let Some(c) = self.channels.get(&ch) else { return false };
         // (Permissions only matter for a channel without a read state.)
@@ -1116,7 +1116,7 @@ impl Store {
         match self.read_states.get(&c.id) {
             Some(rs) => rs.last_read.is_none_or(|r| last > r),
             // No read state at all: Discord treats DMs as read, guild channels
-            // as unread (when we can see them; unknown data errs on showing).
+            // as unread (when you can see them; unknown data errs on showing).
             None => {
                 c.guild_id.is_some()
                     && match base {
@@ -1167,7 +1167,7 @@ impl Store {
         rs.last_read = Some(Id(msg.0.saturating_sub(1)));
     }
 
-    /// Does this message ping us (direct, @everyone/@here, or one of our roles)?
+    /// Does this message ping you (direct, @everyone/@here, or one of your roles)?
     pub fn mentions_me(&self, m: &Message) -> bool {
         let Some(me) = self.me_id() else { return false };
         if m.author.id == me {
@@ -1188,7 +1188,7 @@ impl Store {
         let id = Id::from_value(&v["message_id"]);
         // Like Discord's ReadStateStore: only a manual ack ("Mark Unread",
         // here or on another device) moves the marker back. Otherwise an
-        // ack's echo arriving after a newer one (ours: acks go out while
+        // ack's echo arriving after a newer one (RustCord's: acks go out while
         // messages keep coming) made a channel you were reading unread again.
         let manual = v["manual"].as_bool().unwrap_or(false);
         if !manual && id.is_some_and(|id| rs.last_read.is_some_and(|r| id < r)) {
@@ -1351,7 +1351,7 @@ impl Store {
             }
         }
         for (u, p) in fresh_presences {
-            // People we already track get live PRESENCE_UPDATEs; the list's
+            // People RustCord already tracks get live PRESENCE_UPDATEs; the list's
             // copy is this server's view and mustn't replace theirs.
             if !self.presence_ts.contains_key(&u.id) && (p.status != "offline" || self.presences.contains_key(&u.id)) {
                 self.presences.insert(u.id, p);
@@ -1374,7 +1374,7 @@ impl Store {
         self.members.get(&(guild?, user))?.styles.as_ref()
     }
 
-    /// Authors in a server's messages we have no member info for yet.
+    /// Authors in a server's messages RustCord has no member info for yet.
     pub fn unknown_members(&self, guild: Id, msgs: &[Message]) -> Vec<Id> {
         let mut out: Vec<Id> = msgs
             .iter()
@@ -1387,7 +1387,7 @@ impl Store {
         out
     }
 
-    /// The voice channel `user` is in (in servers we share), if any.
+    /// The voice channel `user` is in (in servers you share), if any.
     pub fn voice_channel_of(&self, user: Id) -> Option<Id> {
         self.voice.iter().find(|(_, users)| users.contains(&user)).map(|(c, _)| *c)
     }
@@ -1439,7 +1439,7 @@ impl Store {
         }
     }
 
-    /// People in voice channels of `guild` we have no user / member info for.
+    /// People in voice channels of `guild` RustCord has no user / member info for.
     pub fn unknown_voice_members(&self, guild: Id) -> Vec<Id> {
         let gs = match self.guilds.get(&guild) {
             Some(gs) => gs,
@@ -1623,13 +1623,13 @@ impl Store {
     }
 
     /// Insert a live message. Ignored (returns false) if the channel's history
-    /// hasn't been loaded yet, so we never show a channel with a gap.
+    /// hasn't been loaded yet, so RustCord never shows a channel with a gap.
     pub fn insert_message(&mut self, m: Message) -> bool {
         // Messages from channels that aren't open are dropped (and their
         // authors not remembered): on a big account that's most traffic.
         let Some(cm) = self.messages.get_mut(&m.channel_id).filter(|cm| cm.loaded) else { return false };
         self.users.insert(m.author.id, m.author.clone());
-        // Replace our optimistic copy when the gateway echoes it back.
+        // Replace RustCord's optimistic copy when the gateway echoes it back.
         if let Some(nonce) = m.nonce_string() {
             cm.list.retain(|x| !(x.meta.pending && x.nonce_string().as_deref() == Some(nonce.as_str())));
         }
@@ -1980,7 +1980,7 @@ mod tests {
     }
 
     /// The compact READY (IDENTIFY with capabilities): everyone once in
-    /// `users` and named by ID elsewhere, our own members in `merged_members`,
+    /// `users` and named by ID elsewhere, your own members in `merged_members`,
     /// a server's details under `properties`, read states that aren't
     /// channels, and no settings but the account's own (already in `folders`).
     #[test]

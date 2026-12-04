@@ -466,7 +466,7 @@ impl RustCord {
         // No tooltips while a server or folder is being dragged.
         let dragging = self.rail_drag.is_some();
 
-        // Layout: folders from settings-proto if we have them, else READY order.
+        // Layout: folders from settings-proto if RustCord has them, else READY order.
         let mut layout: Vec<(Option<u64>, Option<String>, Option<u32>, Vec<Id>)> = self
             .store
             .folders
@@ -1308,7 +1308,7 @@ impl RustCord {
         let mut watch_stream: Option<(Id, Id)> = None;
         let mut join_voice: Option<Id> = None;
         let mut channel_menu: Option<(Id, egui::Pos2)> = None;
-        // Names for people in voice we haven't seen yet (op 8).
+        // Names for people in voice RustCord hasn't seen yet (op 8).
         let unknown = self.store.unknown_voice_members(gid);
         if !unknown.is_empty() {
             for chunk in unknown.chunks(100) {
@@ -1444,7 +1444,7 @@ impl RustCord {
                             }
                             let av = Rect::from_center_size(pos2(row.left() + 16.0, r.center().y), vec2(24.0, 24.0));
                             paint_avatar(ui, av, user.as_ref().map(|u| u.avatar_or_default(48)), &uname);
-                            // Green ring while they talk (in the call we are in).
+                            // Green ring while they talk (in the call you are in).
                             if self.is_speaking(uid) {
                                 ui.painter().circle_stroke(av.center(), av.width() / 2.0 + 1.0, Stroke::new(2.0_f32, Color32::from_rgb(0x23, 0xa5, 0x5a)));
                             }

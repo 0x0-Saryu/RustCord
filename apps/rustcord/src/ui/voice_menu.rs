@@ -369,7 +369,7 @@ impl RustCord {
             .and_then(|c| self.store.channels.get(&c))
             .and_then(|c| c.guild_id)
             .is_some_and(|g| self.store.has_perm(g, permissions::CREATE_INSTANT_INVITE));
-        // Someone in voice: what we may do to them.
+        // Someone in voice: what you may do to them.
         let me = self.store.me_id();
         let (user_ctx, mod_perms) = match kind {
             VoiceMenuKind::User(uid) => {

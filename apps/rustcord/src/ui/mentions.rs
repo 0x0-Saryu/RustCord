@@ -133,7 +133,7 @@ fn replace_names(text: &str, sigil: char, names: &[(String, String)]) -> String 
 }
 
 impl RustCord {
-    /// Everyone we know who can be mentioned in a channel, most recent
+    /// Everyone RustCord knows who can be mentioned in a channel, most recent
     /// speakers first: (user, server nickname).
     pub(super) fn mention_pool(&self, ch: Id) -> Vec<(User, Option<String>)> {
         let Some(channel) = self.store.channels.get(&ch) else { return Vec::new() };
@@ -177,7 +177,7 @@ impl RustCord {
         out
     }
 
-    /// The server's channels "#" can name: the text-like ones we can see (in
+    /// The server's channels "#" can name: the text-like ones you can see (in
     /// sidebar order), then its threads. Discord's list has no voice channels.
     pub(super) fn channel_pool(&self, ch: Id) -> Vec<&discord::model::Channel> {
         let Some(guild) = self.store.channels.get(&ch).and_then(|c| c.guild_id) else { return Vec::new() };
@@ -420,7 +420,7 @@ impl RustCord {
         }
         self.compose.mention_dismissed = None;
         let guild = self.store.channels.get(&ch).and_then(|c| c.guild_id);
-        // Members we haven't met yet: ask Discord for ones matching the text
+        // Members RustCord hasn't met yet: ask Discord for ones matching the text
         // (they arrive as a member chunk and show up on a later frame).
         if let Some(g) = guild.filter(|_| m.sigil == '@' && !m.query.is_empty()) {
             let key = (g, m.query.clone());

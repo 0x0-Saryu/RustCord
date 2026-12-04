@@ -1074,7 +1074,7 @@ impl Http {
         Ok(())
     }
 
-    /// Add (`add = true`) or remove our reaction.
+    /// Add (`add = true`) or remove your reaction.
     pub async fn react(&self, channel: Id, message: Id, emoji: &ReactionEmoji, add: bool) -> Result<()> {
         let path = format!("/channels/{channel}/messages/{message}/reactions/{}/@me", emoji.api_path());
         let method = if add { Method::PUT } else { Method::DELETE };

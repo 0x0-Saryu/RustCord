@@ -662,7 +662,7 @@ impl Ss {
         }
     }
 
-    /// Whether we may leave this page / form; if not, the save bar nags.
+    /// Whether you may leave this page / form; if not, the save bar nags.
     fn can_leave(&mut self, now: f64) -> bool {
         if self.dirty() {
             self.nag_at = now;
@@ -1031,7 +1031,7 @@ impl RustCord {
         }
     }
 
-    /// The emoji pickers read the store: give it the list we just changed.
+    /// The emoji pickers read the store: give it the list you just changed.
     fn ss_sync_store_emojis(&mut self, g: Id) {
         let Some(Ok(Value::Array(list))) = self.api_result(&tag_emojis(g)) else { return };
         let emojis: Vec<GuildEmoji> = list.iter().filter_map(|v| GuildEmoji::deserialize(v).ok()).collect();
@@ -1050,7 +1050,7 @@ impl RustCord {
         }
     }
 
-    /// Handle the answers to our calls that came in.
+    /// Handle the answers to RustCord's calls that came in.
     fn ss_poll(&mut self, st: &mut Ss) {
         let pending = std::mem::take(&mut st.pending);
         for (tag, p) in pending {
@@ -2794,7 +2794,7 @@ impl RustCord {
         let taken: Vec<Id> = rows.iter().map(|r| r.id).collect();
         let mut addable: Vec<&discord::model::Role> = gs.guild.roles.iter().filter(|r| !taken.contains(&r.id)).collect();
         addable.sort_by_key(|r| (std::cmp::Reverse(r.position), r.id));
-        // Members we know in this server (search fills in more over op 8).
+        // Members RustCord knows in this server (search fills in more over op 8).
         let mut members: Vec<(Id, String, String, String)> = self
             .store
             .members

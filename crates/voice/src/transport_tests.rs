@@ -425,7 +425,7 @@ async fn local_voice_exchange(guild: bool) {
     assert_eq!(seen.contains(&Status::UserJoined(4)), guild);
     assert!(
         !seen.contains(&Status::UserJoined(1)),
-        "never announce ourselves"
+        "never announce your own ID"
     );
     assert!(
         seen.iter()
@@ -502,7 +502,7 @@ async fn local_voice_peer_disconnect_enters_waiting_without_timeout() {
         // Wait until the client has reached Ready.
         ready_rx.await.unwrap();
 
-        // Bob departs (leaves the DM call). We are now the sole member.
+        // Bob departs (leaves the DM call). You are now the sole member.
         text(&mut ws, json!({"op":13,"d":{"user_id":"2"}})).await;
 
         // Wait until client transitions to WaitingForPeer.
@@ -865,7 +865,7 @@ async fn a_peers_camera_is_decrypted_decoded_and_published() {
     server.abort();
 }
 
-/// RustCord: our camera, end to end. The client is handed a camera source (encoded H.264
+/// RustCord: your camera, end to end. The client is handed a camera source (encoded H.264
 /// pictures), announces it (opcode 12 with the SSRCs the server assigned at Ready) and
 /// sends it; "bob" on the loopback server reassembles the RTP, decrypts it with DAVE and
 /// gets the keyframe back.

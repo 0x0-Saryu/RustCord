@@ -375,7 +375,7 @@ impl RustCord {
             } else if Some(user.id) != self.store.me_id()
                 && self.store.has_perm(guild, MODERATE_MEMBERS | KICK_MEMBERS | BAN_MEMBERS | permissions::MANAGE_ROLES | MANAGE_NICKNAMES)
             {
-                // Their roles decide what we may do; the timeout, which row shows.
+                // Their roles decide what you may do; the timeout, which row shows.
                 self.moderation.fetched.insert(key);
                 self.mod_send(Op::Fetch { guild }, Method::GET, format!("/guilds/{guild}/members/{}", user.id), None, "");
             }
@@ -570,8 +570,8 @@ impl RustCord {
 
     // ---- who may do what ---------------------------------------------------------------
 
-    /// Whether the role hierarchy lets us act on `user`: not ourselves, never
-    /// the owner, and their highest role below ours unless we own the server.
+    /// Whether the role hierarchy lets you act on `user`: not yourself, never
+    /// the owner, and their highest role below yours unless you own the server.
     fn mod_outranks(&self, guild: Id, user: Id) -> bool {
         let (Some(gs), Some(me)) = (self.store.guilds.get(&guild), self.store.me_id()) else { return false };
         if user == me || gs.guild.owner_id == Some(user) {
@@ -637,7 +637,7 @@ impl RustCord {
         let gs = &self.store.guilds[&g];
         let has_roles = gs.guild.roles.iter().any(|r| r.id != g);
         // The Roles submenu: every role but @everyone, highest first; the ones
-        // we can't hand out (managed, or not below our top role) greyed.
+        // you can't hand out (managed, or not below your top role) greyed.
         let role_rows: Vec<(Id, String, u32, bool, bool)> = if roles_at.is_some() {
             let mine = self.store.members.get(&(g, uid)).map(|m| m.roles.as_slice()).unwrap_or(&[]);
             let top = self.store.my_top_role(g);
@@ -873,7 +873,7 @@ impl RustCord {
     fn mod_dialog_ui(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.moderation.dialog.take() else { return };
         let t = self.theme.clone();
-        // Escape is ours while a dialog is up (Server Settings would close too).
+        // Escape is the dialog's while one is up (Server Settings would close too).
         let mut close = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         // What the action button sends: (op, method, path, body, audit-log reason).
         let mut send: Option<(Op, Method, String, Option<Value>, String)> = None;

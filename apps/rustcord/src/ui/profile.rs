@@ -158,7 +158,7 @@ fn paint_return_icon(painter: &egui::Painter, rect: Rect, color: Color32) {
 }
 
 /// Card background with its drop shadow underneath (a Frame's own shadow
-/// would be painted over a background we set afterwards).
+/// would be painted over a background RustCord sets afterwards).
 fn with_shadow(card: egui::Shape, rect: Rect) -> egui::Shape {
     egui::Shape::Vec(vec![egui::Shape::Rect(shadow().as_shape(rect, Rounding::same(12.0))), card])
 }
@@ -1056,7 +1056,7 @@ impl RustCord {
     }
 
     /// Listen Along keeps following: when their song changes, play the new
-    /// one; when they stop listening, so do we. Cheap; runs every frame.
+    /// one; when they stop listening, so do you. Cheap; runs every frame.
     pub(crate) fn listen_along_tick(&mut self) {
         let Some((user, last)) = self.listen_along.clone() else { return };
         match self.spotify_of(user) {
@@ -1094,7 +1094,7 @@ impl RustCord {
         let mut out = CardOut::default();
         let expandable = kind != CardKind::Full;
         let data = self.profiles.get(&(user.id, guild));
-        // While this server's profile loads, show what we already know about
+        // While this server's profile loads, show what RustCord already knows about
         // them (banner, bio, badges, theme from another server or their
         // global profile) instead of an empty card; roles wait for the real one.
         let exact = data.and_then(|r| r.as_ref().ok());
@@ -3208,7 +3208,7 @@ impl RustCord {
                 labels.push((TAB_SERVERS, plural(servers_n, "Mutual Server", "Mutual Servers")));
             }
             // Asked for the Board (or no tab yet) before the profile arrived:
-            // keep that until we know what there is.
+            // keep that until RustCord knows what there is.
             if !labels.iter().any(|(k, _)| *k == tab) && !(matches!(tab, TAB_BOARD | TAB_FIRST) && profile.is_none()) {
                 tab = if tab == TAB_FIRST { labels[0].0 } else { TAB_ACTIVITY };
             }
@@ -3445,7 +3445,7 @@ impl RustCord {
             let (r, resp) = ui.allocate_exact_size(size, Sense::hover());
             ui.painter().add(Shadow { offset: vec2(0.0, 3.0), blur: 12.0, spread: 0.0, color: Color32::from_black_alpha(41) }.as_shape(r, Rounding::same(8.0)));
             let app = self.apps.get(&game);
-            // (Asked for again when all we have is from before covers were fetched.)
+            // (Asked for again when all RustCord has is from before covers were fetched.)
             if app.is_none_or(|a| a.game_cover.is_none()) {
                 self.apps_wanted.borrow_mut().insert(game);
             }

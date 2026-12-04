@@ -26,7 +26,7 @@ use std::time::Duration;
 /// without one has no registry, and nobody gets a badge in it.
 const BUILT_IN_URL: Option<&str> = option_env!("RUSTCORD_REGISTRY_URL");
 
-/// How often we say hello, and how long after the last hello someone still
+/// How often RustCord says hello, and how long after the last hello someone still
 /// counts as "using RustCord right now" (two missed hellos).
 const HELLO_EVERY: Duration = Duration::from_secs(300);
 pub const ONLINE_FOR_SECS: u64 = 660;

@@ -21,7 +21,7 @@
 //! let call = voice::VoiceHandle::connect(
 //!     voice::VoiceConfig {
 //!         user_id: 1,
-//!         session_id: "session_id from our VOICE_STATE_UPDATE".into(),
+//!         session_id: "session_id from your VOICE_STATE_UPDATE".into(),
 //!         token: "token from VOICE_SERVER_UPDATE".into(),
 //!         endpoint: "c-ams05-1a2b3c4d.discord.media:443".into(),
 //!         server_id: 2, // guild_id, or the channel id for DM calls
@@ -105,9 +105,9 @@ pub(crate) type Frame = [f32; 960];
 /// Voice credentials for one call, collected from the main gateway.
 #[derive(Clone)]
 pub struct VoiceConfig {
-    /// Our own user ID.
+    /// Your own user ID.
     pub user_id: u64,
-    /// `session_id` of the main gateway's `VOICE_STATE_UPDATE` for our user.
+    /// `session_id` of the main gateway's `VOICE_STATE_UPDATE` for your account.
     pub session_id: String,
     /// `token` of `VOICE_SERVER_UPDATE`.
     pub token: String,
@@ -135,13 +135,13 @@ impl fmt::Debug for VoiceConfig {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VoiceEvent {
     /// Joined and end-to-end encrypted (DAVE); audio flows. Sent once per connection. When
-    /// we are alone in the channel this comes as soon as the empty group is set up; audio
+    /// you are alone in the channel this comes as soon as the empty group is set up; audio
     /// starts flowing when somebody joins.
     Connected,
-    /// Someone (including us) started or stopped producing audible sound.
+    /// Someone (including you) started or stopped producing audible sound.
     Speaking { user_id: u64, speaking: bool },
     /// A user connected to the voice server (opcode 11), including those already present
-    /// when we join. Never our own ID.
+    /// when you join. Never your own ID.
     UserJoined(u64),
     /// A previously announced user disconnected (opcode 13).
     UserLeft(u64),
@@ -621,7 +621,7 @@ impl VoiceHandle {
 
 /// Credentials for one Go Live connection, from the main gateway:
 /// STREAM_CREATE (`rtc_server_id`, `rtc_channel_id`) + STREAM_SERVER_UPDATE (`token`,
-/// `endpoint`), plus our own voice `session_id` (from our VOICE_STATE_UPDATE).
+/// `endpoint`), plus your own voice `session_id` (from your VOICE_STATE_UPDATE).
 #[derive(Clone)]
 pub struct StreamConfig {
     pub user_id: u64,
@@ -806,7 +806,7 @@ fn forward_stream(
     }
 }
 
-/// Our running Go Live. Dropping it stops the share.
+/// Your running Go Live. Dropping it stops the share.
 pub struct StreamHandle {
     inner: Arc<StreamInner>,
 }
@@ -853,7 +853,7 @@ impl Drop for StreamHandle {
     }
 }
 
-/// Someone's Go Live we watch. Dropping it stops watching.
+/// Someone's Go Live you watch. Dropping it stops watching.
 pub struct WatchHandle {
     inner: Arc<WatchInner>,
 }

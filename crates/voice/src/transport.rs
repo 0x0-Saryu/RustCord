@@ -236,7 +236,7 @@ fn resume(credentials: &Credentials, seq_ack: i64) -> Value {
 fn heartbeat(nonce: u64, seq_ack: i64) -> Value {
     json!({"op":3,"d":{"t":nonce,"seq_ack":seq_ack}})
 }
-/// Opcode 1 Select Protocol with our discovered external address.
+/// Opcode 1 Select Protocol with RustCord's discovered external address.
 /// RustCord: the camera's H.264 beside Opus (send only; the payload types match Go Live's).
 fn call_codecs() -> Value {
     json!([
@@ -319,7 +319,7 @@ fn invalidate_camera(video: &mut crate::screen::Video) {
     while video.frames.try_recv().is_ok() {}
 }
 
-/// Viewers' reports about our camera: loss and bandwidth steer the bitrate, missing
+/// Viewers' reports about your camera: loss and bandwidth steer the bitrate, missing
 /// packets are resent, and a lost picture asks the encoder for a keyframe.
 fn camera_feedback(
     feedback: crate::crypto::Feedback,
@@ -498,14 +498,14 @@ pub(crate) fn id(data: &Value, key: &str) -> Result<u64, &'static str> {
 pub(crate) fn transition(data: &Value) -> Result<u16, &'static str> {
     u16::try_from(number(data, "transition_id")?).map_err(|_| "Invalid voice transition")
 }
-/// The 74-byte IP discovery request (type 1, length 70, our SSRC, zeroed address/port).
+/// The 74-byte IP discovery request (type 1, length 70, RustCord's SSRC, zeroed address/port).
 pub(crate) fn discovery_request(ssrc: u32) -> [u8; 74] {
     let mut probe = [0; 74];
     probe[..4].copy_from_slice(&[0, 1, 0, 70]);
     probe[4..8].copy_from_slice(&ssrc.to_be_bytes());
     probe
 }
-/// Parse the IP discovery response: our external address and port as the server sees them.
+/// Parse the IP discovery response: RustCord's external address and port as the server sees them.
 pub(crate) fn discovery(packet: &[u8], ssrc: u32) -> Result<(IpAddr, u16), &'static str> {
     if packet.len() != 74 || packet[..4] != [0, 2, 0, 70] || packet[4..8] != ssrc.to_be_bytes() {
         return Err("Invalid voice UDP discovery reply");

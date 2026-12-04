@@ -3,7 +3,7 @@
 //! Discord's flow (main gateway): op 18 STREAM_CREATE asks to stream, op 20
 //! STREAM_WATCH asks to watch someone, op 19 STREAM_DELETE stops either. Discord
 //! answers with STREAM_CREATE (the stream's `rtc_server_id` / `rtc_channel_id`)
-//! and STREAM_SERVER_UPDATE (token, endpoint); with our call's voice session
+//! and STREAM_SERVER_UPDATE (token, endpoint); with your call's voice session
 //! those make a second voice connection that carries the video (the `voice`
 //! crate's `start_stream` / `watch_stream`). STREAM_UPDATE lists viewers;
 //! STREAM_DELETE ends it. Who is live comes from `self_stream` in voice states.
@@ -111,7 +111,7 @@ pub struct GoLiveUi {
     pub card: Option<(Id, Id, egui::Pos2, u64)>,
     /// Stream preview pictures by stream key: (asked at, picture URL).
     pub previews: HashMap<String, (Instant, Option<String>)>,
-    /// Watch this person once the call we're joining is up.
+    /// Watch this person once the call you're joining is up.
     pub pending_watch: Option<(Id, Id)>,
     /// The voice channel's text chat is open beside the call.
     pub chat_open: bool,
@@ -227,7 +227,7 @@ impl RustCord {
         });
     }
 
-    /// Op 18: ask Discord for a stream in the call we're in.
+    /// Op 18: ask Discord for a stream in the call you're in.
     fn start_go_live(&mut self, source: voice::ScreenSource, quality: voice::StreamQuality, audio: bool) {
         let Some(me) = self.store.me_id() else { return };
         let Some((guild, channel)) = self.voice.as_ref().filter(|v| v.connected).map(|v| (v.guild, v.channel)) else {

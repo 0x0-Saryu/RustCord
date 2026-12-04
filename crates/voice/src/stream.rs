@@ -10,7 +10,7 @@
 // connector and DAVE group helper; larger UDP socket buffers; statistics for the app.
 // Signaling order, pacing, RTX/NACK, PLI, receiver and transport-wide feedback, sink wants
 // and A/V sync follow Serein.
-//! One Go Live connection (sending our screen or watching someone's) on its own voice
+//! One Go Live connection (sending your screen or watching someone's) on its own voice
 //! gateway, sharing the call's DAVE identity. Discord's stream signaling is unofficial.
 use crate::{
     PlaybackFrame,
@@ -44,7 +44,7 @@ use tokio::{
 use tokio_tungstenite::tungstenite::Message;
 use zeroize::Zeroizing;
 
-/// Go Live credentials: STREAM_CREATE's RTC server, STREAM_SERVER_UPDATE's token and our
+/// Go Live credentials: STREAM_CREATE's RTC server, STREAM_SERVER_UPDATE's token and your
 /// call session. The session ID and token are zeroized when dropped.
 pub(crate) struct StreamCredentials {
     pub user: u64,
@@ -62,7 +62,7 @@ pub(crate) enum StreamStatus {
     Securing,
     /// Joined and secured, but nobody else is in the stream yet.
     WaitingForPeer,
-    /// Media flows: our first keyframe went out, or we subscribed as a viewer.
+    /// Media flows: RustCord's first keyframe went out, or it subscribed as a viewer.
     Ready,
     Ping(u32),
 }
@@ -186,7 +186,7 @@ fn h264_selected(data: &Value) -> bool {
         .is_some_and(|codec| codec.eq_ignore_ascii_case("H264"))
 }
 
-/// Route authenticated video by our advertised receive payload assignments; RTX restores
+/// Route authenticated video by RustCord's advertised receive payload assignments; RTX restores
 /// the original SSRC and sequence (RFC 4588).
 pub(crate) fn stream_video_packet(
     receivers: &mut Receivers,
@@ -370,7 +370,7 @@ fn invalidate_stream(video: &mut Option<crate::screen::Video>, audio: &mut Optio
     }
 }
 
-/// Send our screen (`video`) or watch a stream (`sink`, `audio`) until stopped or failed.
+/// Send your screen (`video`) or watch a stream (`sink`, `audio`) until stopped or failed.
 ///
 /// `credentials.server` is the stream RTC server ID. Discord has not documented the
 /// stream MLS group mapping; the `rtc_server_id - 1` mapping is implementation evidence only.
@@ -385,7 +385,7 @@ pub(crate) async fn run_stream(
     url: String,
     allow_loopback: bool,
 ) -> Result<(), &'static str> {
-    // Statistics: what we receive (watching) or send (streaming).
+    // Statistics: what RustCord receives (watching) or sends (streaming).
     let stats = sink
         .as_ref()
         .map(|sink| sink.stats.clone())

@@ -59,7 +59,7 @@ pub struct Soundboard {
     pub requested: bool,
     /// Downloads to play when they land: URL → volume.
     pub pending: HashMap<String, f32>,
-    /// The last sound we sent, so its echo from the gateway doesn't play twice.
+    /// The last sound you sent, so its echo from the gateway doesn't play twice.
     last_sent: Option<(Id, Instant)>,
     volume_open: bool,
 }
@@ -115,7 +115,7 @@ impl RustCord {
                     list.retain(|s| s.id != id);
                 }
             }
-            // Someone (maybe us) played a sound in a call.
+            // Someone (maybe you) played a sound in a call.
             "VOICE_CHANNEL_EFFECT_SEND" => {
                 let Some(sound) = Id::from_value(&d["sound_id"]) else { return };
                 let Some(channel) = Id::from_value(&d["channel_id"]) else { return };

@@ -43,7 +43,7 @@ pub struct AudioPlayer {
     pub current: Option<Playing>,
     /// Downloaded files by URL.
     pub cache: HashMap<String, Arc<[u8]>>,
-    /// URL we're downloading in order to play it.
+    /// URL RustCord is downloading in order to play it.
     pub waiting_for: Option<String>,
     pub muted: bool,
     /// Discord's own sounds by their name in Discord's client ("user_join"…),

@@ -10,7 +10,7 @@
 //! |---|---|---|
 //! | 0 | LAZY_USER_NOTES | READY has no `notes` (they are read per profile) |
 //! | 2, 3 | VERSIONED_READ_STATES, VERSIONED_USER_GUILD_SETTINGS | `read_state` and `user_guild_settings` are `{version, partial, entries}` |
-//! | 4 | DEDUPE_USER_OBJECTS | everyone is listed once in READY's `users` and named by ID elsewhere; our own members are in `merged_members`; a server's details are under `properties` |
+//! | 4 | DEDUPE_USER_OBJECTS | everyone is listed once in READY's `users` and named by ID elsewhere; your own members are in `merged_members`; a server's details are under `properties` |
 //! | 5 | PRIORITIZED_READY_PAYLOAD | presences, voice states and other members follow in READY_SUPPLEMENTAL |
 //! | 6 | MULTIPLE_GUILD_EXPERIMENT_POPULATIONS | (experiments aren't read) |
 //! | 7 | NON_CHANNEL_READ_STATES | `read_state` has entries that aren't channels (`read_state_type`) |
@@ -147,7 +147,7 @@ pub fn presence_payload(status: &str, custom: Option<&crate::settings_proto::Cus
     json!({ "status": status, "since": 0, "activities": activities, "afk": false })
 }
 
-/// Op 3: change our presence on the live session.
+/// Op 3: change your presence on the live session.
 pub fn presence_update(presence: Value) -> GatewayCommand {
     GatewayCommand::Send(json!({ "op": 3, "d": presence }))
 }
@@ -236,7 +236,7 @@ fn identify(token: &str, presence: &Value, capabilities: Option<u64>) -> Value {
 }
 
 /// Is this READY in the form the capabilities ask for: everyone listed once,
-/// and a list of our own members for each server?
+/// and a list of your own members for each server?
 fn is_compact(ready: &Value) -> bool {
     let count = |key: &str| ready[key].as_array().map_or(0, Vec::len);
     ready["users"].is_array() && ready["guilds"].is_array() && count("guilds") == count("merged_members")
@@ -612,7 +612,7 @@ where
                     // Discord's reason says which check failed (as for 4004).
                     log::info!("gateway: Discord closed the connection: {code} {reason}");
                     if code == 4002 {
-                        // Discord couldn't take something we sent: say what.
+                        // Discord couldn't take something RustCord sent: say what.
                         log::warn!("gateway: last payloads sent before the 4002:");
                         // (The payloads themselves stay out of the log file:
                         // they can hold a custom status or a search.)

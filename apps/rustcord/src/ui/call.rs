@@ -271,7 +271,7 @@ impl RustCord {
         }
     }
 
-    /// Everyone in `channel` (us first when we're in it, even before the gateway confirms).
+    /// Everyone in `channel` (you first when you're in it, even before the gateway confirms).
     fn call_tile_data(&self, channel: Id, gid: Option<Id>) -> Vec<Tile> {
         let me = self.store.me_id();
         let in_call = self.voice.as_ref().is_some_and(|v| v.channel == channel);
@@ -876,7 +876,7 @@ impl RustCord {
 
     /// Discord's call area above a DM's messages: everyone in the DM (in the call, being
     /// rung, or not there), switching to video tiles / stage when someone streams or uses
-    /// camera, then the call controls or "Join Call" while we're not in it.
+    /// camera, then the call controls, or "Join Call" while you're not in it.
     pub fn dm_call_panel(&mut self, ui: &mut Ui, channel: Id) {
         let t = self.theme.clone();
         let area = ui.max_rect();
@@ -1000,7 +1000,7 @@ impl RustCord {
         if in_call {
             self.call_controls(ui, &t, bar, false);
         } else {
-            // Join Call (and Decline while it rings us).
+            // Join Call (and Decline while it rings you).
             let rings_me = me.is_some_and(|m| ringing.contains(&m)) && !self.dismissed_calls.contains(&channel);
             let bold = FontId::new(14.0, egui::FontFamily::Name(crate::style::BOLD.into()));
             let (w, h, gap) = (112.0, 38.0, 12.0);
