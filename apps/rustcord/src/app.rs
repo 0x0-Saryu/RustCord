@@ -446,6 +446,10 @@ pub struct RustCord {
     device_theme_at: Option<Instant>,
     /// The notification-area icon's picks (Open, About, Reset, Restart, Quit).
     tray: Option<std::sync::mpsc::Receiver<crate::tray::TrayAction>>,
+    /// Whether the tray icon is actually on screen (a Linux panel can restart).
+    tray_usable: bool,
+    /// The window is hidden in the notification area.
+    window_hidden: bool,
     /// Automatic updates (an installed copy on Windows only).
     pub updater: Option<crate::updater::Updater>,
     /// Discord's "Briefly leave voice?" before restarting into an update.
@@ -558,6 +562,8 @@ impl RustCord {
         crate::features::apply_prefs(&prefs);
         let Launch { accounts, session } = launch;
         let nav = crate::features::load_nav(crate::features::nav_file(session.as_ref().map(|(id, _)| *id)).as_deref());
+        let tray = crate::tray::start(cc.egui_ctx.clone());
+        let tray_usable = tray.is_some();
 
         let mut app = Self {
             ctx: cc.egui_ctx.clone(),
@@ -746,7 +752,9 @@ impl RustCord {
             badge_at: None,
             notified: None,
             device_theme_at: None,
-            tray: crate::tray::start(cc.egui_ctx.clone()),
+            tray,
+            tray_usable,
+            window_hidden: false,
             updater: crate::updater::Updater::start(&cc.egui_ctx),
             update_confirm: false,
             corners_rounded: false,
@@ -914,6 +922,31 @@ impl RustCord {
         self.restore_nav = nav.as_ref().map(|n| (n.guild, n.channel));
     }
 
+    /// Whether the title bar's X can hide the window in the notification
+    /// area. Linux only for now: on Windows a hidden window gets no frames,
+    /// so RustCord would stop handling anything (the tray's picks included)
+    /// until it is shown again.
+    pub fn tray_available(&self) -> bool {
+        cfg!(target_os = "linux") && self.tray.is_some() && self.tray_usable
+    }
+
+    /// "Minimize RustCord to System Tray": the title bar's X hides the window
+    /// (only that X: a close from outside, like the updater's or a second
+    /// launch's, still quits, so settings get saved).
+    pub fn hide_to_tray(&mut self, ctx: &egui::Context) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        self.window_hidden = true;
+        log::info!("window: hidden in the notification area");
+    }
+
+    /// Bring the window back from the notification area.
+    fn show_window(&mut self, ctx: &egui::Context) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        self.window_hidden = false;
+    }
+
     /// What was picked on the tray icon.
     fn tray_actions(&mut self, ctx: &egui::Context) {
         let picks: Vec<crate::tray::TrayAction> = match &self.tray {
@@ -924,18 +957,14 @@ impl RustCord {
         for pick in picks {
             match pick {
                 TrayAction::Open | TrayAction::About => {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                    self.show_window(ctx);
                     if pick == TrayAction::About {
                         self.settings_tab = SettingsTab::About;
                         self.settings_open = true;
                     }
                 }
                 TrayAction::Notification => {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                    self.show_window(ctx);
                     if let Some((guild, channel)) = self.notified.take().filter(|(_, c)| self.store.channels.contains_key(c)) {
                         self.settings_open = false;
                         self.select_guild(guild);
@@ -944,6 +973,17 @@ impl RustCord {
                 }
                 TrayAction::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
                 TrayAction::Restart => self.restart(ctx),
+                // Linux: the desktop's notification-area host went away or
+                // came back. Never leave the window hidden without an icon.
+                #[cfg(target_os = "linux")]
+                TrayAction::TrayUp => self.tray_usable = true,
+                #[cfg(target_os = "linux")]
+                TrayAction::TrayDown => {
+                    self.tray_usable = false;
+                    if self.window_hidden {
+                        self.show_window(ctx);
+                    }
+                }
                 TrayAction::Reset => {
                     // Like Vesktop's "Reset": log out, forget every setting and
                     // the cache, start fresh. (The log stays for diagnostics.)
