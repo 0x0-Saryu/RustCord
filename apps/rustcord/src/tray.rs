@@ -240,9 +240,10 @@ mod win {
     /// What another RustCord program (a second launch, the installer) sends
     /// this window to have RustCord quit as the tray menu's Quit does, with
     /// its settings saved; the answer 1 means it is quitting (versions before
-    /// 0.4.41 answer 0). taskkill's polite close can't do that while the
-    /// window is in the tray: it doesn't reach a window that's off the
-    /// taskbar. (The setup sends it too: apps/setup/src/lib.rs.)
+    /// 0.4.41 answer 0). taskkill's polite close can't do that: it only
+    /// sends the window to the tray ("Minimize RustCord to System Tray"),
+    /// and once it's there it doesn't reach it at all. (The setup sends it
+    /// too: apps/setup/src/lib.rs.)
     const QUIT_MESSAGE: &str = "RustCordQuit";
     const CLASS: &str = "RustCordTrayWindow";
     static QUIT: AtomicIsize = AtomicIsize::new(0);
@@ -516,11 +517,24 @@ mod win {
     pub fn to_tray(hwnd: isize) {
         unsafe {
             let h = hwnd as HWND;
+            let maximized = IsZoomed(h) != 0;
             let ex = GetWindowLongW(h, GWL_EXSTYLE);
             EX_STYLE.store(ex as isize, Ordering::Relaxed);
             ShowWindow(h, SW_HIDE);
             SetWindowLongW(h, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW as i32) & !(WS_EX_APPWINDOW as i32));
-            ShowWindow(h, SW_SHOWMINNOACTIVE);
+            // Minimized off the screen, where Windows keeps minimized windows
+            // that are on the taskbar: one that isn't would otherwise sit as
+            // a small bar above the taskbar.
+            let mut wp: WINDOWPLACEMENT = std::mem::zeroed();
+            wp.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+            if GetWindowPlacement(h, &mut wp) == 0 {
+                ShowWindow(h, SW_SHOWMINNOACTIVE);
+                return;
+            }
+            wp.showCmd = SW_SHOWMINNOACTIVE as u32;
+            wp.flags = WPF_SETMINPOSITION | if maximized { WPF_RESTORETOMAXIMIZED } else { 0 };
+            wp.ptMinPosition = POINT { x: -32000, y: -32000 };
+            SetWindowPlacement(h, &wp);
         }
     }
 

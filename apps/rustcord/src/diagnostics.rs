@@ -185,8 +185,8 @@ pub fn close_other_instances() {
         if std::env::var_os("RUSTCORD_KEEP_OTHERS").is_some() {
             return;
         }
-        // Through their tray icon first: the one polite close that reaches a
-        // RustCord whose window is in the tray (see `tray::ask_others_to_quit`).
+        // Through their tray icon first: the one polite close that makes a
+        // RustCord quit rather than go to the tray (see `tray::ask_others_to_quit`).
         let quitting = crate::tray::ask_others_to_quit();
         if quitting > 0 {
             log::info!("asked {quitting} older RustCord window(s) to close");

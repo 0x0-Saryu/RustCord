@@ -455,6 +455,12 @@ pub struct RustCord {
     tray_usable: bool,
     /// The window is hidden in the notification area.
     window_hidden: bool,
+    /// The window's size while it was last shown (see `raw_input_hook`).
+    laid_out_at: Option<egui::Rect>,
+    /// RustCord is quitting for real (the tray's Quit, a restart, another
+    /// RustCord asking it to): the window's close isn't turned into a trip
+    /// to the tray.
+    quitting: bool,
     /// Where the window was last closed (`window.json`), and later where it
     /// was when it went to the tray; written again on exit.
     window_file: Option<std::path::PathBuf>,
@@ -770,6 +776,8 @@ impl RustCord {
             tray,
             tray_usable,
             window_hidden: false,
+            quitting: false,
+            laid_out_at: None,
             window_file,
             window_place,
             updater: crate::updater::Updater::start(&cc.egui_ctx),
@@ -946,10 +954,29 @@ impl RustCord {
         cfg!(any(windows, target_os = "linux")) && window_known && self.tray.is_some() && self.tray_usable
     }
 
-    /// "Minimize RustCord to System Tray": the title bar's X hides the window
-    /// (only that X: a close from outside, like the updater's or a second
-    /// launch's, still quits, so settings get saved). On Windows it leaves
-    /// the taskbar and minimizes instead of hiding (see `tray::to_tray`).
+    /// "Minimize RustCord to System Tray", as Discord does it: closing the
+    /// window any way (the title bar's X, Alt+F4, the taskbar's "Close
+    /// window") hides it instead. Only the tray's Quit, a restart or another
+    /// RustCord asking (a second launch, the installer: see
+    /// `tray::ask_others_to_quit`) really quits.
+    fn close_to_tray(&mut self, ctx: &egui::Context) {
+        let asked = ctx.input(|i| i.viewport().close_requested());
+        if asked && !self.quitting && self.prefs.minimize_to_tray && self.tray_available() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if !self.window_hidden {
+                self.hide_to_tray(ctx);
+            }
+        }
+    }
+
+    /// Close the window for good.
+    pub fn quit(&mut self, ctx: &egui::Context) {
+        self.quitting = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    /// Off to the notification area. On Windows the window leaves the
+    /// taskbar and minimizes instead of hiding (see `tray::to_tray`).
     pub fn hide_to_tray(&mut self, ctx: &egui::Context) {
         if cfg!(windows) {
             // Its bounds now: once it's a tool window they read differently.
@@ -1015,7 +1042,7 @@ impl RustCord {
                         self.select_channel(Some(channel));
                     }
                 }
-                TrayAction::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                TrayAction::Quit => self.quit(ctx),
                 TrayAction::Restart => self.restart(ctx),
                 // Linux: the desktop's notification-area host went away or
                 // came back. Never leave the window hidden without an icon.
@@ -1069,7 +1096,7 @@ impl RustCord {
                 Err(e) => log::warn!("tray: couldn't restart: {e}"),
             }
         }
-        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        self.quit(ctx);
     }
 
     /// Ctrl + R, like Discord: reload the client where it stands. The session
@@ -3904,6 +3931,16 @@ impl RustCord {
 
 impl eframe::App for RustCord {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        // Minimized or in the tray, the window is a 160 x 28 sliver: lay out
+        // at the size it had instead, so nothing gets squeezed (or dropped
+        // and loaded again when it comes back).
+        if self.window_hidden || raw.viewport().minimized == Some(true) {
+            if self.laid_out_at.is_some() {
+                raw.screen_rect = self.laid_out_at;
+            }
+        } else if raw.screen_rect.is_some_and(|r| r.width() >= 1.0 && r.height() >= 1.0) {
+            self.laid_out_at = raw.screen_rect;
+        }
         self.sync_window_focus(raw);
         // A test window driven by dev input sits in the background; it takes
         // typing as if it were in front (egui drops the text caret otherwise).
@@ -3954,6 +3991,7 @@ impl eframe::App for RustCord {
             crate::linux::pump(ctx, web_page_open);
         }
         self.tray_actions(ctx);
+        self.close_to_tray(ctx);
         self.handle_shortcuts(ctx);
         self.pump_events();
         if let (Some(action), Some(ch)) = (DEV_ACTION.lock().ok().and_then(|mut a| a.take()), self.current_channel) {

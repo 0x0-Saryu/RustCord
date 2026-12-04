@@ -55,9 +55,9 @@ administrator rights needed.
   `sudo dnf install webkit2gtk4.1` on Fedora, `sudo pacman -S webkit2gtk-4.1` on Arch.
 - Chat, voice calls and everything else work; Go Live screen sharing and the camera are
   Windows-only for now. On a Wayland desktop RustCord runs through XWayland.
-- RustCord has a notification-area icon, and clicking X can leave it running there instead of
-  quitting (System → General → Minimize RustCord to System Tray). KDE, XFCE and Cinnamon show
-  the icon out of the box; on GNOME, install the AppIndicator extension first.
+- RustCord has a notification-area icon, and closing the window leaves it running there, as
+  Discord does (turn that off in System → General → Minimize RustCord to System Tray). KDE, XFCE
+  and Cinnamon show the icon out of the box; on GNOME, install the AppIndicator extension first.
 - New on Linux, so please [report problems](https://github.com/VRonGitHub/RustCord/issues).
   Check your download with `sha256sum -c RustCord-<version>-linux-x86_64.tar.gz.sha256`.
 
@@ -226,8 +226,8 @@ GitHub uses for the releases, and starts the app on a Mac to check it.
 - DMs and group DMs, unread state and mention badges synced with Discord
 - Friends page (online, all, pending, blocked), quick switcher, invites, muting and notification levels
 - Remembers where you were in every server and chat, also after a restart
-- Desktop notifications, and a tray icon that clicking X can leave RustCord running in
-  (System → General → Minimize RustCord to System Tray)
+- Desktop notifications, and a tray icon: closing the window leaves RustCord running there, as in
+  Discord (System → General → Minimize RustCord to System Tray)
 - Opens on the monitor, at the place and size it was closed at (Windows)
 
 </details>

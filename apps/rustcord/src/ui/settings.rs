@@ -2752,8 +2752,8 @@ impl RustCord {
         if general == 1 {
             section(ui, t, 0, "General");
             if self.tray_available() {
-                if let Some(v) = toggle_row(ui, t, "Minimize RustCord to System Tray", "Clicking X minimizes RustCord instead of closing it completely.", self.prefs.close_to_tray) {
-                    self.prefs.close_to_tray = v;
+                if let Some(v) = toggle_row(ui, t, "Minimize RustCord to System Tray", "Clicking X minimizes RustCord instead of closing it completely.", self.prefs.minimize_to_tray) {
+                    self.prefs.minimize_to_tray = v;
                     self.save_prefs();
                 }
             } else {

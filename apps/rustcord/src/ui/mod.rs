@@ -132,7 +132,6 @@ impl RustCord {
                     paint_caption_glyph(ui.painter(), ui.painter().round_pos_to_pixels(r.center()), cmd, maximized, c);
                     if b.on_hover_text(tip).clicked() {
                         match cmd {
-                            0 if self.prefs.close_to_tray && self.tray_available() => self.hide_to_tray(ctx),
                             0 => ctx.send_viewport_cmd(ViewportCommand::Close),
                             1 => ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized)),
                             _ => ctx.send_viewport_cmd(ViewportCommand::Minimized(true)),

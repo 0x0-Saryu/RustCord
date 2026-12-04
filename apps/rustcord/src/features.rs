@@ -394,8 +394,11 @@ pub struct LocalPrefs {
     pub share_rustcord: bool,
     /// The emoji picker's skin tone: 0 none, 1 light … 5 dark.
     pub skin_tone: u8,
-    /// Closing the window keeps RustCord running in the notification area.
-    pub close_to_tray: bool,
+    /// Closing the window keeps RustCord running in the notification area:
+    /// Discord's "Minimize to Tray", on out of the box as in Discord. (0.4.40
+    /// had it off as `close_to_tray`; a new name, so the default reaches
+    /// everyone that file already says "off" for.)
+    pub minimize_to_tray: bool,
     // ---- Notifications ----
     /// Windows notifications for DMs and mentions while you're elsewhere.
     pub desktop_notifications: bool,
@@ -520,7 +523,7 @@ impl Default for LocalPrefs {
             // Off until switched on: it contacts RustCord's own server.
             share_rustcord: false,
             skin_tone: 0,
-            close_to_tray: false,
+            minimize_to_tray: true,
             desktop_notifications: true,
             unread_badge: true,
             sound_message: true,

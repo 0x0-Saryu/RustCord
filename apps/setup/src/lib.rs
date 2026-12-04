@@ -310,8 +310,9 @@ pub fn running_from(dir: &Path) -> Vec<u32> {
 /// Ask the RustCords with these process ids to quit as their tray menu's
 /// Quit does, saving their settings: a message to their tray window (see
 /// `QUIT_MESSAGE` in apps/rustcord/src/tray.rs). taskkill's polite close
-/// can't do that while RustCord's window is in the tray. Whether any is
-/// quitting (versions before 0.4.41 don't know the message).
+/// can't do that: it only sends RustCord to the tray, and doesn't reach it
+/// there. Whether any is quitting (versions before 0.4.41 don't know the
+/// message).
 fn ask_to_quit(pids: &[u32]) -> bool {
     let mut quitting = false;
     // SAFETY: plain window lookups and a message with no pointers in it.
