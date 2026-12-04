@@ -1417,6 +1417,44 @@ mod tests {
         assert!((galley.rows[0].rect.width() - 30.188).abs() < 0.6, "{}", galley.rows[0].rect.width());
     }
 
+    /// Bengali and the other scripts of South and South-East Asia are shaped
+    /// (PR #11): a conjunct, or a consonant with its vowel sign, is one
+    /// picture while each character keeps a glyph of its own (for the cursor
+    /// and copying), and words are as wide as Chrome draws them in the same
+    /// font (measured on Discord web, 2026-12-04).
+    #[cfg(windows)]
+    #[test]
+    fn brahmic_letters_are_shaped() {
+        let ctx = eframe::egui::Context::default();
+        super::install_fonts(&ctx);
+        let _ = ctx.run(Default::default(), |_| {});
+        let format = TextFormat { font_id: FontId::proportional(16.0), ..Default::default() };
+        let layout = |text: &str| ctx.fonts(|f| f.layout_job(LayoutJob::single_section(text.into(), format.clone())));
+
+        // "ki" (the vowel sign goes before the consonant) and "ksha" (a conjunct).
+        for (text, chars) in [("\u{995}\u{9bf}", 2), ("\u{995}\u{9cd}\u{9b7}", 3)] {
+            let galley = layout(text);
+            let glyphs = &galley.rows[0].glyphs;
+            assert_eq!(glyphs.len(), chars, "{text}: a glyph per character");
+            assert_eq!(glyphs.iter().filter(|g| !g.uv_rect.is_nothing()).count(), 1, "{text}: one picture");
+        }
+        for (text, chrome) in [
+            // Bengali and Tamil: Nirmala UI, in Chrome with Discord's font list too.
+            ("\u{9ac}\u{9be}\u{982}\u{9b2}\u{9be}", 36.766),
+            ("\u{9af}\u{9be}\u{99a}\u{9cd}\u{99b}\u{9c7}", 37.922),
+            ("\u{9ae}\u{9c2}\u{9b2}\u{9cd}\u{9af}\u{9be}\u{9af}\u{9bc}\u{9a8}", 53.75),
+            ("\u{ba4}\u{bae}\u{bbf}\u{bb4}\u{bcd}", 47.5),
+            // Hindi in Nirmala UI. (Discord web draws Devanagari in its own
+            // Noto Sans instead, 26.766 px wide.)
+            ("\u{939}\u{93f}\u{928}\u{94d}\u{926}\u{940}", 32.594),
+        ] {
+            let width = layout(text).rows[0].rect.width();
+            // (Within a pixel: a row ends at the whole pixel its last letter
+            // is drawn from, plus that letter's width.)
+            assert!((width - chrome).abs() < 1.0, "{text}: {width} px (Chrome {chrome})");
+        }
+    }
+
     /// Arabic, Latin, Hebrew and digits in one line land where Chrome puts
     /// them (Discord web's message font, measured 2026-12-03: the left edge
     /// of each character below).
