@@ -4,6 +4,7 @@
 //! client downloads and plays them itself, so without this RustCord users heard
 //! nothing when someone used the soundboard.
 
+use super::SizedOffScreen;
 use crate::app::RustCord;
 use crate::style::{icon, icon_font, overlay, Theme};
 use discord::model::Id;
@@ -238,7 +239,7 @@ impl RustCord {
         // makes the range empty, and f32::clamp panics on that.
         let x = (anchor.center().x - PICKER_W / 2.0).min(screen.right() - PICKER_W - 8.0).max(screen.left() + 8.0);
         let pos = pos2(x, anchor.top() - 8.0);
-        let area = egui::Area::new(egui::Id::new("soundboard_picker")).order(Order::Foreground).pivot(Align2::LEFT_BOTTOM).fixed_pos(pos).constrain(true).show(ctx, |ui| {
+        let area = egui::Area::new(egui::Id::new("soundboard_picker")).order(Order::Foreground).pivot(Align2::LEFT_BOTTOM).fixed_pos(pos).constrain(true).sized_off_screen(ctx).show(ctx, |ui| {
             Frame::none()
                 .fill(t.bg_floating)
                 .rounding(8.0)

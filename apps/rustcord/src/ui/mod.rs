@@ -1180,6 +1180,29 @@ pub fn paint_guild_badge(p: &egui::Painter, c: egui::Pos2, badge: GuildBadge) {
     p.text(c, Align2::CENTER_CENTER, glyph, icon_font(10.0), fg);
 }
 
+/// For floating areas pinned by their bottom edge above what opens them.
+pub trait SizedOffScreen {
+    /// The area's first frame laid out off screen.
+    ///
+    /// egui lays out an area it hasn't shown before once, invisibly, to learn
+    /// its size, placing it as though it were 400 px tall. An area pinned by
+    /// its bottom then lands too low, over the button that was just clicked.
+    /// egui works out what the pointer is over from the last frame's widgets,
+    /// so on the next frame a row of the area takes the hover from that
+    /// button: a row that opens a flyout on hover opens it (the account
+    /// menu's status picker), and the button loses its hover for a frame.
+    fn sized_off_screen(self, ctx: &egui::Context) -> Self;
+}
+
+impl SizedOffScreen for egui::Area {
+    fn sized_off_screen(self, ctx: &egui::Context) -> Self {
+        if ctx.memory(|m| m.area_rect(self.layer().id).is_some()) {
+            return self;
+        }
+        self.fixed_pos(pos2(-100_000.0, -100_000.0)).constrain(false)
+    }
+}
+
 /// Discord's server-icon shape ("blob mask"): a squircle whose corners are
 /// three cubic curves, from its 40 × 40 SVG path, as a convex outline of `r`.
 pub fn squircle(r: Rect) -> Vec<egui::Pos2> {

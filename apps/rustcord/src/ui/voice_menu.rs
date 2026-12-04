@@ -9,6 +9,7 @@
 //! submenu on hover (devices, input profile); sliders apply while dragged and
 //! save when let go.
 
+use super::SizedOffScreen;
 use crate::app::{RustCord, SettingsTab};
 use crate::style::{icon, icon_font, overlay, rgba, Theme};
 use discord::model::{permissions, Id};
@@ -404,12 +405,15 @@ impl RustCord {
         let mut new_sub: Option<(Sub, f32)> = None;
         let mut clear_sub = false;
         let open_sub = menu.sub.map(|(s, _)| s);
-        let area = egui::Area::new(egui::Id::new("voice_menu"))
+        // One area per kind of menu, each placed by its own size: sharing one,
+        // a menu would open placed by the size of the last kind shown.
+        let area = egui::Area::new(egui::Id::new(("voice_menu", std::mem::discriminant(&kind))))
             // Above the full-screen stream too.
             .order(if matches!(kind, VoiceMenuKind::Stream(_)) { Order::Tooltip } else { Order::Foreground })
             .pivot(pivot)
             .fixed_pos(pos)
             .constrain(true)
+            .sized_off_screen(ctx)
             .show(ctx, |ui| {
                 menu_frame(&t).show(ui, |ui| {
                     // Discord's "More Options" is a little wider (its labels are long).

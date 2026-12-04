@@ -5,6 +5,7 @@
 //! picker: expression.rs.)
 
 use super::chat::UiAction;
+use super::SizedOffScreen;
 use crate::app::RustCord;
 use crate::features::{CommandDraft, PickedEmoji, PickerTarget, PollDraft, ScheduleDraft, ThreadDraft};
 use crate::style::{icon, icon_font, overlay, Theme};
@@ -493,6 +494,7 @@ impl RustCord {
             .order(Order::Foreground)
             .pivot(Align2::LEFT_BOTTOM)
             .fixed_pos(button.left_top() + vec2(0.0, -8.0))
+            .sized_off_screen(ctx)
             .show(ctx, |ui| {
                 Frame::none()
                     .fill(t.bg_floating)

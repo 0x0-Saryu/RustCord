@@ -7,6 +7,7 @@
 use crate::app::RustCord;
 use crate::backend::Command;
 use crate::style::{icon_font, rgba, Theme};
+use crate::ui::SizedOffScreen;
 use discord::model::Id;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Frame, Margin, Order, Rect, RichText, Sense, Stroke, Ui};
 use serde_json::Value;
@@ -1217,6 +1218,7 @@ impl RustCord {
             .order(Order::Foreground)
             .pivot(Align2::LEFT_BOTTOM)
             .fixed_pos(pos2(panel.left() - 6.0, panel.top() - 14.0))
+            .sized_off_screen(ctx)
             .show(ctx, |ui| {
                 Frame::none()
                     .fill(t.bg_floating)

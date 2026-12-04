@@ -208,6 +208,18 @@ fn art_uri(b: &BadgeInfo) -> Option<String> {
     b.big_icon_animated.as_deref().and_then(|u| crate::video::frame_uri(u, super::animating())).or_else(|| b.big_icon.clone()).or_else(|| b.small_icon())
 }
 
+/// Whether the small icons of `badges` are ready to draw at `size`, starting
+/// the loads of those that aren't. One that failed counts as ready: it won't
+/// come, and mustn't hold the others back.
+pub fn icons_loaded<'a>(ctx: &egui::Context, badges: impl Iterator<Item = &'a BadgeInfo>, size: egui::Vec2) -> bool {
+    use egui::load::TexturePoll;
+    // (Every icon is asked for, not just up to the first that isn't ready.)
+    badges
+        .filter_map(BadgeInfo::small_icon)
+        .map(|icon| !matches!(egui::Image::new(icon).load_for_size(ctx, size), Ok(TexturePoll::Pending { .. })))
+        .fold(true, |all, ready| all && ready)
+}
+
 /// Paint `src` inside `rect` keeping its aspect ratio (CSS object-fit: contain).
 fn paint_contain(ui: &Ui, src: &str, rect: Rect, tint: Color32) {
     let size = egui::Image::new(src.to_string()).load_for_size(ui.ctx(), rect.size()).ok().and_then(|p| p.size());

@@ -7,7 +7,7 @@
 use super::chat::UiAction;
 use super::motion::{self, Motion};
 use super::profile_theme as theme;
-use super::{paint_avatar, paint_status_dot, status_label};
+use super::{paint_avatar, paint_status_dot, status_label, SizedOffScreen};
 use crate::app::RustCord;
 use crate::store::ChannelRow;
 use crate::style::{bold, icon, icon_font, overlay};
@@ -1354,19 +1354,24 @@ impl RustCord {
                 out.note_focus |= resp.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
             }
             // Server tag chip + badges chip.
+            // Like Discord: six badges, then "+N" (hover lists the rest).
+            const SHOWN: usize = 6;
             let badges: Vec<_> = profile.map(|p| p.badges.iter().chain(p.guild_badges.iter()).cloned().collect()).unwrap_or_default();
+            // The badge API's list is drawn with its own icons, other pictures
+            // than the profile's: the profile's stay until those have loaded,
+            // so the row doesn't go blank when the list arrives.
             let rich_badges: Option<Vec<super::badges::BadgeInfo>> = if badges.is_empty() {
                 None
             } else {
-                self.badges_of(user.id).map(|all| all.into_iter().filter(|b| b.owned && !b.hidden).collect())
+                self.badges_of(user.id)
+                    .map(|all| all.into_iter().filter(|b| b.owned && !b.hidden).collect::<Vec<_>>())
+                    .filter(|rich| super::badges::icons_loaded(ui.ctx(), rich.iter().take(SHOWN), vec2(20.0, 20.0)))
             };
             // RustCord's own badge (from its registry), after Discord's.
             let rustcord = if user.bot || user.system { None } else { self.rustcord_member(user.id) };
             let tag = user.server_tag();
             // Your own full profile: a ▾ to choose which server's tag you wear.
             let pick_tag = is_me && !expandable;
-            // Like Discord: six badges, then "+N" (hover lists the rest).
-            const SHOWN: usize = 6;
             let badge_count = rich_badges.as_ref().filter(|r| !r.is_empty()).map_or(badges.len(), |r| r.len());
             // Discord's badge chip: --background-mod-subtle with a faint edge,
             // 8 px corners, 20 px badges 2 px apart (an app's have no chip).
@@ -2598,6 +2603,8 @@ impl RustCord {
         let mut orbs_open = menu.orbs_open;
         // Your Orbs balance (Discord's GET /users/@me/virtual-currency/balance).
         let orbs: Option<u64> = self.api_results.get("orbs-balance").and_then(|r| r.as_ref().ok()).and_then(|v| v["balance"].as_u64());
+        // Not answered yet (it's asked for the first time the menu opens).
+        let orbs_loading = !self.api_results.contains_key("orbs-balance");
 
         let mut actions = Vec::new();
         let mut out = CardOut::default();
@@ -2651,6 +2658,7 @@ impl RustCord {
             .pivot(Align2::LEFT_BOTTOM)
             .fixed_pos(anchor - vec2(0.0, 8.0))
             .constrain(true)
+            .sized_off_screen(ctx)
             .show(ctx, |ui| {
                 // (Discord's opens above its anchor: it comes down into place.)
                 motion::tag(ui, Motion::Slide(vec2(0.0, -10.0)), 0);
@@ -2711,6 +2719,19 @@ impl RustCord {
                                         flyout_at = Some(r.rect.right_top());
                                     } else if orbs_open {
                                         flyout_at = Some(r.rect.right_top());
+                                    }
+                                } else if orbs_loading {
+                                    // Its place is kept while the balance loads, with a
+                                    // placeholder line for the amount: the rows below
+                                    // would jump when it came.
+                                    divider(ui);
+                                    let r = row(ui, Some(icon::ORBS), None, "", false, subtle);
+                                    let line = Rect::from_min_size(r.rect.left_center() + vec2(32.0, -6.0), vec2(72.0, 12.0));
+                                    ui.painter().rect_filled(line, 6.0, overlay(0.1));
+                                    if r.hovered() {
+                                        status_open = false;
+                                        switch_open = false;
+                                        orbs_open = false;
                                     }
                                 }
                             });

@@ -6,6 +6,7 @@
 use super::*;
 use crate::style::{medium, rgba};
 use crate::ui::tag_badges::{self, DEFAULT_BADGES, PACKS, PRESETS};
+use crate::ui::SizedOffScreen;
 use eframe::egui::{text::LayoutJob, Galley, Painter, Pos2};
 
 /// Discord's --brand-500 (buttons, the switch) and --brand-400 (selection).
@@ -681,6 +682,7 @@ impl RustCord {
                 .pivot(Align2::CENTER_BOTTOM)
                 .fixed_pos(custom.center_top() - vec2(0.0, 8.0))
                 .constrain(true)
+                .sized_off_screen(&ctx)
                 .show(&ctx, |ui| {
                     Frame::none().fill(t.surface_high).stroke(Stroke::new(1.0_f32, border_strong())).rounding(8.0).inner_margin(Margin::same(12.0)).show(ui, |ui| {
                         ui.spacing_mut().item_spacing = vec2(16.0, 8.0);
