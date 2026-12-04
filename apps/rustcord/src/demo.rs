@@ -961,8 +961,9 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                 let pinned: Vec<Message> = state.pins(channel, None).iter().filter_map(|v| Message::deserialize(v).ok()).collect();
                 em.emit(Event::Pins { channel, result: Ok(pinned) });
             }
-            Command::Search { query, .. } => {
-                let q = query.to_lowercase();
+            Command::Search { query, filters, .. } => {
+                // The words and who wrote it; the other filters aren't modelled.
+                let q = filters.content.to_lowercase();
                 let mut hits: Vec<Message> = state
                     .messages
                     .lock()
@@ -970,6 +971,7 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                     .unwrap_or_default()
                     .iter()
                     .filter_map(|v| Message::deserialize(v).ok())
+                    .filter(|m| filters.author_id.is_empty() || filters.author_id.contains(&m.author.id))
                     .collect();
                 hits.sort_by_key(|m| std::cmp::Reverse(m.id));
                 hits.truncate(25);

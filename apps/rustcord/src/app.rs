@@ -320,6 +320,8 @@ pub struct RustCord {
     /// The open select menu of a message: (message, its custom id).
     pub open_select: Option<(Id, String)>,
     pub search_input: String,
+    /// The list of filters under the search box.
+    pub search_suggest: crate::ui::search::SearchSuggest,
     /// Profile panel on the right of 1:1 DMs.
     pub show_dm_profile: bool,
     /// Back / forward navigation history (title bar arrows).
@@ -675,6 +677,7 @@ impl RustCord {
             bot_modal: None,
             open_select: None,
             search_input: String::new(),
+            search_suggest: Default::default(),
             show_dm_profile: true,
             nav_back: Vec::new(),
             nav_forward: Vec::new(),

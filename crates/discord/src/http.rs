@@ -54,6 +54,49 @@ pub struct Http {
 }
 
 /// Percent-encode a query-string value.
+/// A message search, as Discord web's search box sends it: the words, then
+/// what its filters (`from:`, `has:`, `before:`, ...) turned into.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchQuery {
+    pub content: String,
+    /// `from:`
+    pub author_id: Vec<Id>,
+    /// `mentions:`
+    pub mentions: Vec<Id>,
+    /// `has:`, by the API's names (`forward` is `snapshot`).
+    pub has: Vec<String>,
+    /// `in:`
+    pub channel_id: Vec<Id>,
+    /// `before:` / `during:` / `after:`, as message IDs at local midnights.
+    pub max_id: Option<Id>,
+    pub min_id: Option<Id>,
+    /// `pinned:`
+    pub pinned: Option<bool>,
+    /// `authorType:` (user, bot, webhook)
+    pub author_type: Vec<String>,
+}
+
+impl SearchQuery {
+    /// The URL query, in the order Discord web writes it (read from its
+    /// requests, 2026-12-04), newest results first.
+    pub fn to_query_string(&self) -> String {
+        let mut out: Vec<String> = Vec::new();
+        if !self.content.is_empty() {
+            out.push(format!("content={}", url_encode(&self.content)));
+        }
+        out.extend(self.author_id.iter().map(|id| format!("author_id={id}")));
+        out.extend(self.mentions.iter().map(|id| format!("mentions={id}")));
+        out.extend(self.has.iter().map(|h| format!("has={}", url_encode(h))));
+        out.extend(self.channel_id.iter().map(|id| format!("channel_id={id}")));
+        out.extend(self.max_id.map(|id| format!("max_id={id}")));
+        out.extend(self.min_id.map(|id| format!("min_id={id}")));
+        out.extend(self.pinned.map(|p| format!("pinned={p}")));
+        out.extend(self.author_type.iter().map(|t| format!("author_type={}", url_encode(t))));
+        out.push("sort_by=timestamp&sort_order=desc&offset=0".into());
+        out.join("&")
+    }
+}
+
 pub(crate) fn url_encode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
@@ -881,11 +924,11 @@ impl Http {
     }
 
     /// Message search in a server (or a DM channel). Returns (total, hits).
-    pub async fn search(&self, guild: Option<Id>, channel: Id, query: &str) -> Result<(u64, Vec<Message>)> {
-        let q = url_encode(query);
+    pub async fn search(&self, guild: Option<Id>, channel: Id, query: &SearchQuery) -> Result<(u64, Vec<Message>)> {
+        let q = query.to_query_string();
         let path = match guild {
-            Some(g) => format!("/guilds/{g}/messages/search?content={q}"),
-            None => format!("/channels/{channel}/messages/search?content={q}"),
+            Some(g) => format!("/guilds/{g}/messages/search?{q}"),
+            None => format!("/channels/{channel}/messages/search?{q}"),
         };
         let v = self.request(Method::GET, &path, None).await?;
         if v.get("messages").is_none() {
@@ -1053,6 +1096,26 @@ impl Http {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The request Discord web made for `hello has:forward has:sound
+    /// before:2026-12-01 after:2026-11-01 during:2026-11-15 pinned:false
+    /// authorType:bot` (2026-12-04).
+    #[test]
+    fn a_search_asks_like_discord_web() {
+        let q = SearchQuery {
+            content: "hello".into(),
+            has: vec!["snapshot".into(), "sound".into()],
+            max_id: Some(Id(1571676173107200000)),
+            min_id: Some(Id(1571313785241600000)),
+            pinned: Some(false),
+            author_type: vec!["bot".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            q.to_query_string(),
+            "content=hello&has=snapshot&has=sound&max_id=1571676173107200000&min_id=1571313785241600000&pinned=false&author_type=bot&sort_by=timestamp&sort_order=desc&offset=0"
+        );
+    }
 
     /// A file from disk goes out whole, with the length given up front
     /// (storage upload links want Content-Length, not chunks).

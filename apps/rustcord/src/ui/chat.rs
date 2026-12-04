@@ -728,6 +728,10 @@ impl RustCord {
         self.message_select_input(ch);
 
         let (mut open_pins, mut toggle_members, mut do_search, mut toggle_profile) = (false, false, false, false);
+        // The search box (for its list of filters) and a row picked with the keyboard.
+        // (Ctrl+F focuses it by this id: see shortcuts.rs.)
+        let search_id = egui::Id::new("chat_search_input");
+        let mut search_bar: Option<(Rect, Option<usize>)> = None;
         let mut open_notify: Option<Rect> = None;
         let (mut start_call, mut start_video, mut toggle_group_members, mut open_invite) = (false, false, false, false);
         let mut open_threads: Option<Pos2> = None;
@@ -829,10 +833,11 @@ impl RustCord {
                             }
                             hint = format!("{}…", hint.trim_end());
                         }
+                        let key_pick = self.search_keys(ui.ctx(), search_id);
                         let search = ui.put(
                             text_r,
                             TextEdit::singleline(&mut self.search_input)
-                                .id(egui::Id::new("chat_search_input"))
+                                .id(search_id)
                                 .frame(false)
                                 .font(crate::style::medium(14.0))
                                 .hint_text(RichText::new(hint).font(crate::style::medium(14.0)).color(hint_color))
@@ -842,6 +847,7 @@ impl RustCord {
                         );
                         ui.add_space(4.0);
                         do_search = search.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) && !self.search_input.trim().is_empty();
+                        search_bar = Some((sr, key_pick));
                         if channel.guild_id.is_some() {
                             let r = header_icon(ui, &t, icon::PEOPLE, self.show_members, if self.show_members { "Hide Member List" } else { "Show Member List" });
                             toggle_members = r.clicked();
@@ -946,10 +952,19 @@ impl RustCord {
                 self.open_pins(ch);
             }
         }
+        if let Some((bar, key_pick)) = search_bar {
+            self.search_suggest_ui(ui.ctx(), bar, ch, search_id, key_pick);
+        }
         if do_search {
             let query = self.search_input.trim().to_string();
-            self.search = Some((query.clone(), None));
-            self.backend.send(crate::backend::Command::Search { guild: channel.guild_id, channel: ch, query });
+            match self.search_query(ch, &query) {
+                Ok(filters) => {
+                    self.search = Some((query.clone(), None));
+                    self.backend.send(crate::backend::Command::Search { guild: channel.guild_id, channel: ch, query, filters });
+                }
+                // A name or date it couldn't make out: said in the results panel.
+                Err(e) => self.search = Some((query, Some(Err(e)))),
+            }
         }
         // Member list / DM profile: under the header, right of the chat and composer.
         self.chat_side_panel(ui);

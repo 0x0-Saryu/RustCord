@@ -96,7 +96,9 @@ pub enum Command {
     Ignore { user: Id, on: bool },
     /// Op 8: member info (roles, nickname) for these users in a server.
     RequestMembers { guild: Id, users: Vec<Id> },
-    Search { guild: Option<Id>, channel: Id, query: String },
+    /// `query` is the search box's text (it names the results); `filters`
+    /// what it asks Discord for.
+    Search { guild: Option<Id>, channel: Id, query: String, filters: discord::http::SearchQuery },
     /// Recent mentions for the inbox.
     FetchMentions,
     /// Trending GIFs (None) or a GIF search.
@@ -1567,10 +1569,10 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                     em.emit(Event::Pins { channel, result });
                 });
             }
-            Command::Search { guild, channel, query } => {
+            Command::Search { guild, channel, query, filters } => {
                 let (http, em) = (http.clone(), em.clone());
                 tokio::spawn(async move {
-                    let result = http.search(guild, channel, &query).await.map_err(|e| format!("{e:#}"));
+                    let result = http.search(guild, channel, &filters).await.map_err(|e| format!("{e:#}"));
                     em.emit(Event::Search { query, result });
                 });
             }

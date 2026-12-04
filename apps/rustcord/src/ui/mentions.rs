@@ -135,7 +135,7 @@ fn replace_names(text: &str, sigil: char, names: &[(String, String)]) -> String 
 impl RustCord {
     /// Everyone we know who can be mentioned in a channel, most recent
     /// speakers first: (user, server nickname).
-    fn mention_pool(&self, ch: Id) -> Vec<(User, Option<String>)> {
+    pub(super) fn mention_pool(&self, ch: Id) -> Vec<(User, Option<String>)> {
         let Some(channel) = self.store.channels.get(&ch) else { return Vec::new() };
         let mut seen: HashSet<Id> = HashSet::new();
         let mut out: Vec<(User, Option<String>)> = Vec::new();
@@ -179,7 +179,7 @@ impl RustCord {
 
     /// The server's channels "#" can name: the text-like ones we can see (in
     /// sidebar order), then its threads. Discord's list has no voice channels.
-    fn channel_pool(&self, ch: Id) -> Vec<&discord::model::Channel> {
+    pub(super) fn channel_pool(&self, ch: Id) -> Vec<&discord::model::Channel> {
         let Some(guild) = self.store.channels.get(&ch).and_then(|c| c.guild_id) else { return Vec::new() };
         let mut out: Vec<&discord::model::Channel> = self
             .store
