@@ -8,7 +8,7 @@
 use std::cell::{Cell, RefCell};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use windows::core::{Interface, GUID, HRESULT, HSTRING, PCWSTR, PWSTR};
+use windows::core::{w, Interface, GUID, HRESULT, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, S_FALSE, S_OK, WPARAM};
 use windows::Win32::Security::Credentials::{CredDeleteW, CredEnumerateW, CredFree, CREDENTIALW, CRED_ENUMERATE_FLAGS, CRED_TYPE_GENERIC};
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
@@ -28,7 +28,7 @@ use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Programs, FOLDERID_RoamingAppData, FOLDERID_UserProgramFiles, FileOpenDialog, IFileOpenDialog, IShellItem, IShellLinkW, SHCreateItemFromParsingName, SHGetKnownFolderPath,
     SHChangeNotify, ShellLink, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, KF_FLAG_CREATE, SIGDN_FILESYSPATH,
 };
-use windows::Win32::UI::WindowsAndMessaging::{LoadIconW, SendMessageW};
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId, LoadIconW, RegisterWindowMessageW, SendMessageTimeoutW, SendMessageW, SMTO_ABORTIFHUNG};
 
 pub const APP: &str = "RustCord";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -307,22 +307,62 @@ pub fn running_from(dir: &Path) -> Vec<u32> {
     pids
 }
 
+/// Ask the RustCords with these process ids to quit as their tray menu's
+/// Quit does, saving their settings: a message to their tray window (see
+/// `QUIT_MESSAGE` in apps/rustcord/src/tray.rs). taskkill's polite close
+/// can't do that while RustCord's window is in the tray. Whether any is
+/// quitting (versions before 0.4.41 don't know the message).
+fn ask_to_quit(pids: &[u32]) -> bool {
+    let mut quitting = false;
+    // SAFETY: plain window lookups and a message with no pointers in it.
+    unsafe {
+        let quit = RegisterWindowMessageW(w!("RustCordQuit"));
+        let mut after = HWND::default();
+        while let Ok(window) = FindWindowExW(None, after, w!("RustCordTrayWindow"), None) {
+            let mut pid = 0;
+            GetWindowThreadProcessId(window, Some(&mut pid));
+            if pids.contains(&pid) {
+                let mut answer = 0;
+                SendMessageTimeoutW(window, quit, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, Some(&mut answer));
+                quitting |= answer == 1;
+            }
+            after = window;
+        }
+    }
+    quitting
+}
+
+/// The ways `close_running` tries, in order.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Close {
+    Tray,
+    Polite,
+    Force,
+}
+
 /// Close RustCord running from `dir`: asked politely first (so it saves its
-/// settings), then forced. True once none is left.
+/// settings), through its tray window and then with taskkill (versions
+/// before 0.4.41), then forced. True once none is left.
 pub fn close_running(dir: &Path) -> bool {
-    for (force, wait) in [(false, 20), (true, 20)] {
+    for (step, wait) in [(Close::Tray, 20), (Close::Polite, 20), (Close::Force, 20)] {
         let pids = running_from(dir);
         if pids.is_empty() {
             return true;
         }
-        let mut cmd = std::process::Command::new(system_tool("taskkill.exe"));
-        for pid in pids {
-            cmd.arg("/PID").arg(pid.to_string());
+        if step == Close::Tray {
+            if !ask_to_quit(&pids) {
+                continue;
+            }
+        } else {
+            let mut cmd = std::process::Command::new(system_tool("taskkill.exe"));
+            for pid in pids {
+                cmd.arg("/PID").arg(pid.to_string());
+            }
+            if step == Close::Force {
+                cmd.arg("/F");
+            }
+            let _ = cmd.creation_flags(CREATE_NO_WINDOW).output();
         }
-        if force {
-            cmd.arg("/F");
-        }
-        let _ = cmd.creation_flags(CREATE_NO_WINDOW).output();
         for _ in 0..wait {
             if running_from(dir).is_empty() {
                 // (Windows lets go of the .exe a moment after the process ends.)

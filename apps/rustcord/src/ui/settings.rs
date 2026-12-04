@@ -546,9 +546,9 @@ const fn page(tab: SettingsTab, label: &'static str, icon: &'static str, subs: &
 }
 
 /// The sidebar, as Discord's (2026): group, pages, each page's sections.
-/// System's sections. Discord's General (what the title bar's X does) is on
-/// Linux only for now (see `RustCord::tray_available`).
-const SYSTEM_SECTIONS: &[&str] = if cfg!(target_os = "linux") { &["General", "Custom Keybinds", "Default Keybinds"] } else { &["Custom Keybinds", "Default Keybinds"] };
+/// System's sections. Discord's General (what the title bar's X does) is
+/// left out on macOS, which has no tray icon (see `RustCord::tray_available`).
+const SYSTEM_SECTIONS: &[&str] = if cfg!(any(windows, target_os = "linux")) { &["General", "Custom Keybinds", "Default Keybinds"] } else { &["Custom Keybinds", "Default Keybinds"] };
 
 const NAV: &[(&str, &[Page])] = &[
     (
@@ -2746,8 +2746,8 @@ impl RustCord {
     }
 
     fn system_tab(&mut self, ui: &mut Ui, t: &Theme) {
-        // Discord's General: what the title bar's X does (Linux only for now).
-        let general = usize::from(cfg!(target_os = "linux"));
+        // Discord's General: what the title bar's X does (not on macOS).
+        let general = usize::from(cfg!(any(windows, target_os = "linux")));
         if general == 1 {
             section(ui, t, 0, "General");
             if self.tray_available() {

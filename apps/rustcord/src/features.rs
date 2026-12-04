@@ -657,15 +657,21 @@ pub fn load_nav(file: Option<&Path>) -> Option<NavState> {
 }
 
 pub fn save_nav(file: Option<&Path>, nav: &NavState) {
-    let Some(f) = file else { return };
-    if let Some(d) = f.parent() {
+    if let Some(f) = file {
+        write_json(f, nav);
+    }
+}
+
+/// Write a small JSON file whole, then rename it into place, so a crash
+/// never leaves half a file.
+pub fn write_json<T: serde::Serialize>(file: &Path, value: &T) {
+    if let Some(d) = file.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    if let Ok(s) = serde_json::to_string(nav) {
-        // Written whole then renamed, so a crash never leaves half a file.
-        let tmp = f.with_extension("json.tmp");
+    if let Ok(s) = serde_json::to_string(value) {
+        let tmp = file.with_extension("json.tmp");
         if std::fs::write(&tmp, s).is_ok() {
-            let _ = std::fs::rename(&tmp, f);
+            let _ = std::fs::rename(&tmp, file);
         }
     }
 }

@@ -185,6 +185,16 @@ pub fn close_other_instances() {
         if std::env::var_os("RUSTCORD_KEEP_OTHERS").is_some() {
             return;
         }
+        // Through their tray icon first: the one polite close that reaches a
+        // RustCord whose window is in the tray (see `tray::ask_others_to_quit`).
+        let quitting = crate::tray::ask_others_to_quit();
+        if quitting > 0 {
+            log::info!("asked {quitting} older RustCord window(s) to close");
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+            while crate::tray::others_running() && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let me = std::process::id().to_string();
         let run = |force: bool| {
@@ -210,7 +220,8 @@ pub fn close_other_instances() {
                 .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("SUCCESS"))
                 .unwrap_or(false)
         };
-        // Polite close (WM_CLOSE) so settings get saved, then force anything left.
+        // Then taskkill for any left (versions before 0.4.41): a polite close
+        // (WM_CLOSE) so settings get saved, then forced.
         if run(false) {
             log::info!("asked older RustCord windows to close");
             std::thread::sleep(std::time::Duration::from_millis(1500));

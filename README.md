@@ -226,7 +226,9 @@ GitHub uses for the releases, and starts the app on a Mac to check it.
 - DMs and group DMs, unread state and mention badges synced with Discord
 - Friends page (online, all, pending, blocked), quick switcher, invites, muting and notification levels
 - Remembers where you were in every server and chat, also after a restart
-- Desktop notifications and a tray icon
+- Desktop notifications, and a tray icon that clicking X can leave RustCord running in
+  (System → General → Minimize RustCord to System Tray)
+- Opens on the monitor, at the place and size it was closed at (Windows)
 
 </details>
 

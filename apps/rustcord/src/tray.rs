@@ -1,7 +1,7 @@
 //! The notification-area (tray) icon, like Discord's and Vesktop's: click it
 //! to bring RustCord up; right-click for Open, About, Reset RustCord,
-//! Restart and Quit (in a dark menu). Also: Windows 11's rounded corners for
-//! the frameless window.
+//! Restart and Quit (in a dark menu). Also: closing the window to it on
+//! Windows, and Windows 11's rounded corners for the frameless window.
 //!
 //! The icon lives on its own thread with a hidden window for its messages
 //! (plain Win32: Shell_NotifyIcon, TrackPopupMenu); picks reach the app over a
@@ -31,7 +31,7 @@ pub enum TrayAction {
 }
 
 #[cfg(windows)]
-pub use win::{is_foreground, notify, remove, round_corners, set_badge, set_window_icons, start, system_animations, system_high_contrast, system_light_theme, take_keyboard_focus};
+pub use win::{ask_others_to_quit, from_tray, is_foreground, notify, others_running, remove, round_corners, set_badge, set_window_icons, start, system_animations, system_high_contrast, system_light_theme, take_keyboard_focus, to_tray};
 #[cfg(target_os = "linux")]
 pub use linux::{remove, start};
 
@@ -43,6 +43,10 @@ pub fn start(_: eframe::egui::Context) -> Option<Receiver<TrayAction>> {
 pub fn remove() {}
 #[cfg(not(windows))]
 pub fn round_corners(_: isize) {}
+#[cfg(not(windows))]
+pub fn to_tray(_: isize) {}
+#[cfg(not(windows))]
+pub fn from_tray(_: isize) {}
 #[cfg(not(windows))]
 pub fn is_foreground(_: isize) -> Option<bool> {
     None
@@ -233,6 +237,17 @@ mod win {
     static CTX: OnceLock<eframe::egui::Context> = OnceLock::new();
     static TRAY_HWND: AtomicIsize = AtomicIsize::new(0);
     static TASKBAR_CREATED: AtomicIsize = AtomicIsize::new(0);
+    /// What another RustCord program (a second launch, the installer) sends
+    /// this window to have RustCord quit as the tray menu's Quit does, with
+    /// its settings saved; the answer 1 means it is quitting (versions before
+    /// 0.4.41 answer 0). taskkill's polite close can't do that while the
+    /// window is in the tray: it doesn't reach a window that's off the
+    /// taskbar. (The setup sends it too: apps/setup/src/lib.rs.)
+    const QUIT_MESSAGE: &str = "RustCordQuit";
+    const CLASS: &str = "RustCordTrayWindow";
+    static QUIT: AtomicIsize = AtomicIsize::new(0);
+    /// The window's extended style from before it went to the tray.
+    static EX_STYLE: AtomicIsize = AtomicIsize::new(0);
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -254,6 +269,44 @@ mod win {
         let _ = CTX.set(ctx);
         std::thread::Builder::new().name("rustcord-tray".into()).spawn(|| unsafe { run() }).ok()?;
         Some(rx)
+    }
+
+    /// Other RustCords' tray windows on this desktop, with their process ids.
+    fn other_tray_windows() -> Vec<(HWND, u32)> {
+        let class = wide(CLASS);
+        let mut found = Vec::new();
+        let mut after: HWND = std::ptr::null_mut();
+        loop {
+            after = unsafe { FindWindowExW(std::ptr::null_mut(), after, class.as_ptr(), std::ptr::null()) };
+            if after.is_null() {
+                return found;
+            }
+            let mut pid = 0;
+            unsafe { GetWindowThreadProcessId(after, &mut pid) };
+            if pid != std::process::id() {
+                found.push((after, pid));
+            }
+        }
+    }
+
+    /// Ask every other RustCord to quit, with its settings saved. How many
+    /// are quitting (versions before 0.4.41 don't know the message).
+    pub fn ask_others_to_quit() -> usize {
+        let name = wide(QUIT_MESSAGE);
+        let quit = unsafe { RegisterWindowMessageW(name.as_ptr()) };
+        let mut quitting = 0;
+        for (window, _) in other_tray_windows() {
+            let mut answer = 0;
+            unsafe { SendMessageTimeoutW(window, quit, 0, 0, SMTO_ABORTIFHUNG, 1000, &mut answer) };
+            quitting += usize::from(answer == 1);
+        }
+        quitting
+    }
+
+    /// Whether another RustCord is still running (its tray window goes away
+    /// as it quits).
+    pub fn others_running() -> bool {
+        !other_tray_windows().is_empty()
     }
 
     /// Take the icon away (before exiting, so no "ghost" icon stays behind).
@@ -454,6 +507,33 @@ mod win {
         }
     }
 
+    /// "Minimize RustCord to System Tray": the window leaves the taskbar and
+    /// Alt+Tab (it becomes a tool window) and is minimized. It isn't hidden:
+    /// Windows sends a hidden window no paint messages, and RustCord's frames
+    /// run on those, so it would stop handling anything (its connection, the
+    /// tray's own menu) until it came back. The taskbar only looks at the
+    /// style when a window is shown, hence hiding it for that moment.
+    pub fn to_tray(hwnd: isize) {
+        unsafe {
+            let h = hwnd as HWND;
+            let ex = GetWindowLongW(h, GWL_EXSTYLE);
+            EX_STYLE.store(ex as isize, Ordering::Relaxed);
+            ShowWindow(h, SW_HIDE);
+            SetWindowLongW(h, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW as i32) & !(WS_EX_APPWINDOW as i32));
+            ShowWindow(h, SW_SHOWMINNOACTIVE);
+        }
+    }
+
+    /// Back from the tray: on the taskbar again, as it was (maximized or not).
+    pub fn from_tray(hwnd: isize) {
+        unsafe {
+            let h = hwnd as HWND;
+            ShowWindow(h, SW_HIDE);
+            SetWindowLongW(h, GWL_EXSTYLE, EX_STYLE.load(Ordering::Relaxed) as i32);
+            ShowWindow(h, SW_RESTORE);
+        }
+    }
+
     /// Windows 11 rounds a frameless window's corners only when asked.
     pub fn round_corners(hwnd: isize) {
         use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
@@ -560,6 +640,10 @@ mod win {
                 PostQuitMessage(0);
                 0
             }
+            m if m != 0 && m as isize == QUIT.load(Ordering::Relaxed) => {
+                send(TrayAction::Quit);
+                1
+            }
             // Explorer restarted: the icon has to be added again.
             m if m != 0 && m as isize == TASKBAR_CREATED.load(Ordering::Relaxed) => {
                 add_icon(hwnd);
@@ -599,7 +683,7 @@ mod win {
 
     unsafe fn run() {
         let hinst = GetModuleHandleW(std::ptr::null());
-        let class = wide("RustCordTrayWindow");
+        let class = wide(CLASS);
         let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: hinst, lpszClassName: class.as_ptr(), ..std::mem::zeroed() };
         RegisterClassW(&wc);
         let title = wide("RustCord tray");
@@ -612,6 +696,8 @@ mod win {
         dark_menus(hwnd);
         let tc = wide("TaskbarCreated");
         TASKBAR_CREATED.store(RegisterWindowMessageW(tc.as_ptr()) as isize, Ordering::Relaxed);
+        let quit = wide(QUIT_MESSAGE);
+        QUIT.store(RegisterWindowMessageW(quit.as_ptr()) as isize, Ordering::Relaxed);
         add_icon(hwnd);
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {

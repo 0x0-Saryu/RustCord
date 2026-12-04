@@ -455,6 +455,10 @@ pub struct RustCord {
     tray_usable: bool,
     /// The window is hidden in the notification area.
     window_hidden: bool,
+    /// Where the window was last closed (`window.json`), and later where it
+    /// was when it went to the tray; written again on exit.
+    window_file: Option<std::path::PathBuf>,
+    window_place: Option<crate::window_place::Placement>,
     /// Automatic updates (an installed copy on Windows only).
     pub updater: Option<crate::updater::Updater>,
     /// Discord's "Briefly leave voice?" before restarting into an update.
@@ -570,6 +574,8 @@ impl RustCord {
         let nav = crate::features::load_nav(crate::features::nav_file(session.as_ref().map(|(id, _)| *id)).as_deref());
         let tray = crate::tray::start(cc.egui_ctx.clone());
         let tray_usable = tray.is_some();
+        let window_file = crate::window_place::file(demo);
+        let window_place = crate::window_place::load(window_file.as_deref());
 
         let mut app = Self {
             ctx: cc.egui_ctx.clone(),
@@ -764,6 +770,8 @@ impl RustCord {
             tray,
             tray_usable,
             window_hidden: false,
+            window_file,
+            window_place,
             updater: crate::updater::Updater::start(&cc.egui_ctx),
             update_confirm: false,
             corners_rounded: false,
@@ -932,28 +940,55 @@ impl RustCord {
     }
 
     /// Whether the title bar's X can hide the window in the notification
-    /// area. Linux only for now: on Windows a hidden window gets no frames,
-    /// so RustCord would stop handling anything (the tray's picks included)
-    /// until it is shown again.
+    /// area (Windows and Linux; macOS has no tray icon).
     pub fn tray_available(&self) -> bool {
-        cfg!(target_os = "linux") && self.tray.is_some() && self.tray_usable
+        let window_known = self.hwnd != 0 || !cfg!(windows);
+        cfg!(any(windows, target_os = "linux")) && window_known && self.tray.is_some() && self.tray_usable
     }
 
     /// "Minimize RustCord to System Tray": the title bar's X hides the window
     /// (only that X: a close from outside, like the updater's or a second
-    /// launch's, still quits, so settings get saved).
+    /// launch's, still quits, so settings get saved). On Windows it leaves
+    /// the taskbar and minimizes instead of hiding (see `tray::to_tray`).
     pub fn hide_to_tray(&mut self, ctx: &egui::Context) {
-        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        if cfg!(windows) {
+            // Its bounds now: once it's a tool window they read differently.
+            self.window_place = crate::window_place::read(self.hwnd).or(self.window_place);
+            crate::tray::to_tray(self.hwnd);
+        } else {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
         self.window_hidden = true;
         log::info!("window: hidden in the notification area");
     }
 
-    /// Bring the window back from the notification area.
+    /// Bring the window back from the notification area (or up from the
+    /// taskbar, if it was only minimized).
     fn show_window(&mut self, ctx: &egui::Context) {
-        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        if cfg!(windows) && self.window_hidden {
+            crate::tray::from_tray(self.hwnd);
+            // Its taskbar button is a new one: put the badge back on it once
+            // the taskbar has made it.
+            self.badge = crate::tray::Badge::None;
+            self.badge_at = Some(Instant::now());
+            ctx.request_repaint_after(Duration::from_millis(1100));
+        } else {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        }
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         self.window_hidden = false;
+    }
+
+    /// Keep where the window is for the next start (on exit).
+    fn save_window_place(&mut self) {
+        // In the tray, its bounds are the ones kept when it went there.
+        if !self.window_hidden {
+            self.window_place = crate::window_place::read(self.hwnd).or(self.window_place);
+        }
+        if let Some(place) = &self.window_place {
+            crate::window_place::save(self.window_file.as_deref(), place);
+        }
     }
 
     /// What was picked on the tray icon.
@@ -3881,6 +3916,7 @@ impl eframe::App for RustCord {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.save_nav();
+        self.save_window_place();
         if self.zoom_unsaved.take().is_some() {
             self.save_prefs();
         }
@@ -3897,6 +3933,11 @@ impl eframe::App for RustCord {
                     self.hwnd = w.hwnd.get();
                     crate::tray::round_corners(w.hwnd.get());
                     crate::tray::set_window_icons(w.hwnd.get());
+                    // Where it was last closed. Still hidden: eframe shows
+                    // the window once this first frame is drawn.
+                    if let Some(place) = &self.window_place {
+                        crate::window_place::apply(self.hwnd, place);
+                    }
                 }
             }
         }

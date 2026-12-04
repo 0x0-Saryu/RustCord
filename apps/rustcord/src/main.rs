@@ -40,6 +40,7 @@ mod style;
 mod ui;
 mod updater;
 mod video;
+mod window_place;
 
 use eframe::egui;
 
