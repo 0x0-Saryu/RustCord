@@ -12,7 +12,7 @@ use serde_json::json;
 /// Discord's limit: ten people in a group DM, you included.
 pub(super) const MAX_MEMBERS: usize = 10;
 /// The owner's crown (`--icon-feedback-warning`, read from the page).
-const CROWN: Color32 = Color32::from_rgb(206, 129, 0);
+pub(super) const CROWN: Color32 = Color32::from_rgb(206, 129, 0);
 const BRAND: Color32 = Color32::from_rgb(0x58, 0x65, 0xf2);
 const BRAND_HOVER: Color32 = Color32::from_rgb(0x47, 0x52, 0xc4);
 const CRITICAL: Color32 = Color32::from_rgb(0xd2, 0x2d, 0x39);
@@ -116,20 +116,21 @@ impl RustCord {
                 let galley = painter.layout_no_wrap(name, font, color);
                 let name_w = galley.size().x;
                 painter.galley(pos2(av.right() + 12.0, y - galley.size().y / 2.0), galley, color);
-                let mut x = av.right() + 12.0 + name_w + 4.0;
+                // After the name, as Discord orders them: the server tag,
+                // then the APP tag and the owner's crown.
+                let mut x = av.right() + 12.0 + name_w;
+                if let Some((tag, badge)) = user.server_tag() {
+                    x += 4.0 + super::paint_tag_chip(ui, &painter, x + 4.0, y, &tag, badge.as_deref(), &t);
+                }
+                if let Some(right) = super::paint_bot_badge(&painter, x + 4.0, y, user, &t) {
+                    x = right;
+                }
                 if owner == Some(user.id) {
-                    let crown = Rect::from_min_size(pos2(x, y - 7.0), vec2(14.0, 14.0));
+                    let crown = Rect::from_min_size(pos2(x + 4.0, y - 7.0), vec2(14.0, 14.0));
                     painter.text(crown.center(), Align2::CENTER_CENTER, icon::CROWN, icon_font(14.0), CROWN);
                     if ui.rect_contains_pointer(crown) {
                         resp.clone().on_hover_text("Group Owner");
                     }
-                    x = crown.right() + 4.0;
-                }
-                if let Some(right) = super::paint_bot_badge(&painter, x, y, user, &t) {
-                    x = right + 4.0;
-                }
-                if let Some((tag, badge)) = user.server_tag() {
-                    super::paint_tag_chip(ui, &painter, x, y, &tag, badge.as_deref(), &t);
                 }
                 if let Some(sub) = &sub {
                     sub.paint(ui, &painter, pos2(av.right() + 12.0, inner.center().y + 9.0), t.text_muted);

@@ -520,6 +520,8 @@ fn member_list(guild: u64) -> Value {
     let presence = |id: u64, status: &str, activities: Value| json!({ "user": { "id": id.to_string() }, "status": status, "activities": activities });
     let member = |id: u64, status: &str, activities: Value| json!({ "member": {
         "user": user(id), "roles": member_roles(id, guild), "presence": presence(id, status, activities),
+        // Clippy boosts the server (the gem after the name).
+        "premium_since": if id == CLIPPY { json!("2026-03-04T18:00:00+00:00") } else { Value::Null },
     } });
     let group = |id: String, count: u32| json!({ "group": { "id": id, "count": count } });
     let role = |i: usize| (if guild == G_RUST { ROLES[i].0 } else { ROLES[i].1 }).to_string();

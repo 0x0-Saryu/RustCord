@@ -799,6 +799,8 @@ pub struct Role {
     pub permissions: String,
     pub icon: Option<String>,
     pub unicode_emoji: Option<String>,
+    /// "Display role members separately": its own group in the member list.
+    pub hoist: bool,
     /// Bot / booster roles: Discord assigns these, nobody can by hand.
     pub managed: bool,
     /// Anyone may @mention it (otherwise only with Mention Everyone).

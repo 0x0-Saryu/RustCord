@@ -9,6 +9,9 @@ use eframe::egui::{
     self, pos2, vec2, Align2, Color32, FontId, Frame, Margin, Order, Rect, RichText, ScrollArea, Sense, Stroke, Ui,
 };
 
+/// The boost gem's pink (Discord's GUILD_BOOSTING_PINK).
+const BOOST_PINK: Color32 = Color32::from_rgb(0xff, 0x73, 0xfa);
+
 fn rgb(c: u32) -> Color32 {
     Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
 }
@@ -39,6 +42,7 @@ impl RustCord {
         };
 
         let list = self.store.member_lists.get(&(gid, list_id));
+        let crowned = self.store.crowned_owner(gid);
         let mut open: Option<(User, egui::Pos2)> = None;
         // Right-click: the member menu (moderation.rs).
         let mut menu: Option<(User, egui::Pos2)> = None;
@@ -68,7 +72,7 @@ impl RustCord {
                         p.text(pos2(r.left() + 16.0, r.center().y), Align2::LEFT_CENTER, format!("{} — {}", role_name(id), count), crate::style::medium(14.0), t.channel_default);
                         ui.add_space(4.0);
                     }
-                    Some(ListItem::Member { user, nick, roles: member_roles, presence, .. }) => {
+                    Some(ListItem::Member { user, nick, roles: member_roles, presence, boosting_since, .. }) => {
                         let styled = self.user_in(user, Some(gid));
                         let user: &discord::model::User = &styled;
                         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), super::dense(44.0)), Sense::click());
@@ -112,12 +116,30 @@ impl RustCord {
                             let shapes = super::nameplate_shapes(ui, inner, 6.0, user, super::Plate::MemberList, resp.hovered(), false, Some(av.right() + 12.0 + name_w));
                             ui.painter().set(plate_slot, egui::Shape::Vec(shapes));
                         }
-                        let mut x = av.right() + 12.0 + name_w + 4.0;
-                        if let Some(right) = super::paint_bot_badge(&painter, x, y, user, &t) {
-                            x = right + 4.0;
-                        }
+                        // After the name, as Discord orders them: the server tag,
+                        // then the APP tag, the owner's crown and the boost gem.
+                        let mut x = av.right() + 12.0 + name_w;
                         if let Some((tag, badge)) = user.server_tag() {
-                            super::paint_tag_chip(ui, &painter, x, y, &tag, badge.as_deref(), &t);
+                            x += 4.0 + super::paint_tag_chip(ui, &painter, x + 4.0, y, &tag, badge.as_deref(), &t);
+                        }
+                        if let Some(right) = super::paint_bot_badge(&painter, x + 4.0, y, user, &t) {
+                            x = right;
+                        }
+                        if crowned == Some(user.id) {
+                            let crown = Rect::from_min_size(pos2(x + 4.0, y - 7.0), vec2(14.0, 14.0));
+                            painter.text(crown.center(), Align2::CENTER_CENTER, icon::CROWN, icon_font(14.0), super::group_dm::CROWN);
+                            if ui.rect_contains_pointer(crown) {
+                                resp.clone().on_hover_text("Server Owner");
+                            }
+                            x = crown.right();
+                        }
+                        if let Some(since) = boosting_since {
+                            let gem = Rect::from_min_size(pos2(x + 3.0, y - 6.0), vec2(14.0, 14.0));
+                            painter.text(gem.center(), Align2::CENTER_CENTER, icon::BOOST, icon_font(14.0), BOOST_PINK);
+                            if ui.rect_contains_pointer(gem) {
+                                let date = chrono::DateTime::parse_from_rfc3339(since).map(|d| super::popups::long_date(d.timestamp_millis() as u64)).unwrap_or_default();
+                                resp.clone().on_hover_text(format!("Server boosting since {date}"));
+                            }
                         }
                         if let Some(sub) = &sub {
                             sub.paint(ui, &painter, pos2(av.right() + 12.0, inner.center().y + 9.0), t.text_muted);

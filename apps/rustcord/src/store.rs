@@ -67,7 +67,15 @@ pub struct Typist {
 pub enum ListItem {
     /// A role group ("online"/"offline" or a role id) and how many are in it.
     Group { id: String, count: u32 },
-    Member { user: User, nick: Option<String>, roles: Vec<Id>, styles: Option<DisplayNameStyle>, presence: Presence },
+    Member {
+        user: User,
+        nick: Option<String>,
+        roles: Vec<Id>,
+        styles: Option<DisplayNameStyle>,
+        presence: Presence,
+        /// When they started boosting the server (ISO 8601), if they do.
+        boosting_since: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, Default)]
@@ -111,6 +119,7 @@ fn parse_list_item(v: &Value) -> Option<ListItem> {
         roles: ids(&m["roles"]),
         styles: member_styles(m),
         presence,
+        boosting_since: m["premium_since"].as_str().map(String::from),
     })
 }
 
@@ -781,6 +790,15 @@ impl Store {
         self.guild_perms(gid) & perm != 0
     }
 
+    /// Who gets the crown in the server's member list: the owner, unless a
+    /// role with Administrator is shown separately (hoisted), whether or not
+    /// anyone has it. That is Discord's rule.
+    pub fn crowned_owner(&self, gid: Id) -> Option<Id> {
+        let g = self.guilds.get(&gid)?;
+        let hoisted_admin = g.guild.roles.iter().any(|r| r.hoist && r.permission_bits() & permissions::ADMINISTRATOR != 0);
+        g.guild.owner_id.filter(|_| !hoisted_admin)
+    }
+
     /// Position of our highest role (roles below it are ones we can manage).
     pub fn my_top_role(&self, gid: Id) -> i64 {
         let Some(g) = self.guilds.get(&gid) else { return 0 };
@@ -1327,7 +1345,7 @@ impl Store {
         // Keep the shared presence/user/member caches warm from the list.
         let mut fresh_members = Vec::new();
         for item in list.items.iter().flatten() {
-            if let ListItem::Member { user, presence, nick, roles, styles } = item {
+            if let ListItem::Member { user, presence, nick, roles, styles, .. } = item {
                 fresh_presences.push((user.clone(), presence.clone()));
                 fresh_members.push((user.id, MemberInfo { nick: nick.clone(), roles: roles.clone(), styles: styles.clone() }));
             }
@@ -1940,6 +1958,25 @@ mod tests {
         assert_eq!(rows(&store, gid), ["general", "  older (last)", "help"]);
         store.thread_list_sync(&json!({ "guild_id": "500", "threads": [{ "id": "24", "type": 11, "name": "synced", "parent_id": "12" }], "members": [{ "id": "24", "user_id": "7" }] }));
         assert_eq!(rows(&store, gid), ["general", "  older (last)", "help", "  synced (last)"]);
+    }
+
+    /// Discord's crown rule: the owner has it unless a role with
+    /// Administrator is displayed separately, even one nobody has.
+    #[test]
+    fn the_owner_loses_the_crown_to_a_hoisted_admin_role() {
+        let crowned = |roles: serde_json::Value| {
+            let mut store = Store::default();
+            store.load_ready(&json!({
+                "user": { "id": "1", "username": "me" },
+                "guilds": [{ "id": "500", "properties": { "name": "S", "owner_id": "2" }, "roles": roles, "channels": [] }],
+            }));
+            store.crowned_owner(Id(500))
+        };
+        let admin = (1u64 << 3).to_string();
+        assert_eq!(crowned(json!([])), Some(Id(2)));
+        assert_eq!(crowned(json!([{ "id": "7", "name": "Mods", "hoist": true, "permissions": "8192" }])), Some(Id(2)), "hoisted, not admin");
+        assert_eq!(crowned(json!([{ "id": "7", "name": "Admin", "hoist": false, "permissions": admin }])), Some(Id(2)), "admin, not hoisted");
+        assert_eq!(crowned(json!([{ "id": "7", "name": "Admin", "hoist": true, "permissions": admin }])), None);
     }
 
     /// The compact READY (IDENTIFY with capabilities): everyone once in
