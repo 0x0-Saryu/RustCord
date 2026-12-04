@@ -48,7 +48,10 @@ pub struct Http {
     client: Client,
     /// Plain client for everything else (CDN downloads, themes): no Discord headers.
     plain: Client,
-    token: Option<String>,
+    /// The login token, shared by every copy of this client: when Discord
+    /// replaces it (READY's `auth_token`), the copies that tasks already hold
+    /// send the new one too, never the one Discord has just retired.
+    token: std::sync::Arc<std::sync::RwLock<Option<String>>>,
     /// Discord's token for your Spotify connection, kept a while (see `spotify`).
     pub(crate) spotify: std::sync::Arc<crate::spotify::TokenCache>,
 }
@@ -379,13 +382,17 @@ impl Http {
             .redirect(https_only_redirects())
             .build()
             .expect("failed to build HTTP client");
-        Self { client, plain, token, spotify: Default::default() }
+        Self { client, plain, token: std::sync::Arc::new(std::sync::RwLock::new(token)), spotify: Default::default() }
     }
 
-    /// This client with another login token (Discord replaced it: see the
-    /// gateway's `TokenRefreshed`).
-    pub fn with_token(&self, token: String) -> Self {
-        Self { token: Some(token), ..self.clone() }
+    /// Discord replaced the login token (see the gateway's `TokenRefreshed`):
+    /// this client and every copy of it send the new one from now on.
+    pub fn set_token(&self, token: String) {
+        *self.token.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(token);
+    }
+
+    fn token(&self) -> Option<String> {
+        self.token.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 
     /// Client for non-Discord requests (themes, CDN files). Sends no token
@@ -417,7 +424,7 @@ impl Http {
             let mut trace = Sent::start(&method, path, held + waiting.elapsed());
             held = Duration::ZERO;
             let mut req = self.client.request(method.clone(), &url);
-            if let Some(token) = &self.token {
+            if let Some(token) = self.token() {
                 req = req.header("Authorization", token);
             }
             if let Some(locale) = account_locale() {
@@ -511,7 +518,7 @@ impl Http {
             let (name, bytes, mime) = &file;
             form = form.part("file", Part::bytes(bytes.clone()).file_name(name.clone()).mime_str(mime)?);
             let mut req = self.client.post(&url).multipart(form).timeout(Duration::from_secs(120));
-            if let Some(token) = &self.token {
+            if let Some(token) = self.token() {
                 req = req.header("Authorization", token);
             }
             let (status, text) = match answer(req, &route, &mut trace).await? {
@@ -537,7 +544,7 @@ impl Http {
     /// For account changes, where a 401 can be "verify it's you first".
     pub async fn request_raw(&self, method: Method, path: &str, body: Option<Value>, extra: &[(&str, String)]) -> Result<(u16, Value)> {
         let mut req = self.client.request(method.clone(), format!("{API_BASE}{path}"));
-        if let Some(token) = &self.token {
+        if let Some(token) = self.token() {
             req = req.header("Authorization", token);
         }
         if let Some(locale) = account_locale() {
@@ -1085,7 +1092,7 @@ impl Http {
     /// End this session at Discord, the way its own client logs out: the token
     /// stops working everywhere. Nothing to do without a token.
     pub async fn logout(&self) -> Result<()> {
-        if self.token.is_none() {
+        if self.token().is_none() {
             return Ok(());
         }
         self.request(Method::POST, "/auth/logout", Some(json!({ "provider": null, "voip_provider": null }))).await?;
@@ -1096,6 +1103,17 @@ impl Http {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A token Discord replaced reaches the copies tasks already hold.
+    #[test]
+    fn replaced_token_reaches_every_copy() {
+        let http = Http::new(Some("old".into()));
+        let held = http.clone();
+        http.set_token("new".into());
+        assert_eq!(held.token().as_deref(), Some("new"));
+        // Another session's client keeps its own.
+        assert_eq!(Http::new(Some("other".into())).token().as_deref(), Some("other"));
+    }
 
     /// The request Discord web made for `hello has:forward has:sound
     /// before:2026-12-01 after:2026-11-01 during:2026-11-15 pinned:false

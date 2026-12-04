@@ -872,7 +872,7 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                 });
                 gateway = Some(gtx);
             }
-            Command::Token(token) => http = http.with_token(token),
+            Command::Token(token) => http.set_token(token),
             Command::SetStatus { status, custom } => {
                 if let Some(g) = &gateway {
                     let p = gateway::presence_payload(&status, custom.as_ref());

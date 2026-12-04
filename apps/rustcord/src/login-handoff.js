@@ -3,7 +3,9 @@
 // Discord performs the entire login / 2FA / captcha / passkey / QR flow itself.
 // This only picks up the session token Discord gives its own page (from the
 // login response, or the Authorization header the page then sends to Discord's
-// API) and hands it to RustCord over the webview's private IPC channel.
+// API, or the IDENTIFY it would send on the gateway) and hands it to RustCord
+// over the webview's private IPC channel. The page itself never connects as a
+// client: RustCord is the only one using the login.
 (() => {
   if (window !== window.top || location.origin !== "https://discord.com") return;
   const capability = "__RUSTCORD_LOGIN_CAPABILITY__";
@@ -83,6 +85,34 @@
     if (data.mfa === true) return diag("Discord asked for a 2FA code");
     if (data.captcha_key) return diag("Discord asked for a captcha");
     if (status >= 400) diag("Discord answered " + status + " " + (data.message || ""));
+  };
+
+  // The page is a login form and nothing more: once signed in, Discord's page
+  // starts its app and connects as a client of its own, with the login
+  // RustCord has just been handed. Discord can answer that second session
+  // with a replacement token, and the one RustCord holds stops working a
+  // second later (#75). So no session starts here: what the page sends on
+  // Discord's gateway is held back, and its IDENTIFY (or RESUME) only hands
+  // RustCord the token, which is how a QR code login, whose token the page
+  // decrypts itself, gets through too. The QR code's own connection
+  // (remote-auth-gateway) is left alone. (Discord web speaks JSON there.)
+  const isGateway = value => {
+    try {
+      const host = new URL(value).hostname;
+      return host.endsWith(".discord.gg") && host !== "remote-auth-gateway.discord.gg";
+    } catch { return false; }
+  };
+  let heldBack = false;
+  const wsSend = WebSocket.prototype.send;
+  WebSocket.prototype.send = function(data) {
+    if (!isGateway(this.url)) return wsSend.call(this, data);
+    let payload = null;
+    try { payload = typeof data === "string" ? JSON.parse(data) : null; } catch {}
+    if (payload && (payload.op === 2 || payload.op === 6) && payload.d) deliver(payload.d.token, "gateway");
+    if (!heldBack) {
+      heldBack = true;
+      diag("kept the page from connecting to Discord");
+    }
   };
 
   // XMLHttpRequest (Discord's page mostly uses this).
