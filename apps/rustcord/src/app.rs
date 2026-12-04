@@ -2728,6 +2728,12 @@ impl RustCord {
             self.ctx.request_repaint();
             return;
         }
+        // An in-flight history request can still contain the target. Retry
+        // on completion without charging this jump for a page it didn't request.
+        if cm.loading {
+            self.pending_jump = Some((channel, msg, attempt));
+            return;
+        }
         let older = cm.list.first().is_some_and(|first| msg.0 < first.id.0);
         if older && cm.has_more && attempt < 10 {
             self.pending_jump = Some((channel, msg, attempt + 1));
