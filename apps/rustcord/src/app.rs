@@ -550,6 +550,7 @@ impl RustCord {
         crate::video::install(&cc.egui_ctx);
         crate::emoji::install_text_emoji(&cc.egui_ctx);
         style::install_fonts(&cc.egui_ctx);
+        style::use_system_scroll_speed(&cc.egui_ctx);
         crate::spellcheck::install(&cc.egui_ctx);
 
         let config_dir = directories::ProjectDirs::from("dev", "RustCord", "RustCord")

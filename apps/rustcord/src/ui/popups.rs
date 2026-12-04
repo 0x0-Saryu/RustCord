@@ -63,7 +63,9 @@ impl RustCord {
             ui.ctx().move_to_top(ui.layer_id());
             let wheel = ui.input(|i| i.smooth_scroll_delta.y);
             if wheel != 0.0 {
-                zoom = (zoom * (wheel * 0.003).exp()).clamp(1.25, 12.0);
+                // About ×1.13 per wheel notch, however far a notch scrolls.
+                let notch = ui.ctx().options(|o| o.line_scroll_speed);
+                zoom = (zoom * (wheel / notch * 0.12).exp()).clamp(1.25, 12.0);
             }
             let size = fitted * zoom;
             let at = ui.input(|i| i.pointer.hover_pos()).unwrap_or(screen.center());
