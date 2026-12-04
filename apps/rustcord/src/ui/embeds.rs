@@ -480,6 +480,7 @@ impl RustCord {
     fn music_card(&self, ui: &mut Ui, m: &Message, idx: usize, e: &Embed, parts: &Parts, src: String, size: Vec2, bg: Color32, rounding: f32, actions: &mut Vec<UiAction>) {
         let key = (m.id, idx);
         let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         ui.painter().rect_filled(rect, rounding, bg);
         if self.embed_playing(key) {
             self.report_player(ui, key, rect);
@@ -530,6 +531,7 @@ impl RustCord {
     /// playing picture with its controls (shown while hovered or paused).
     pub(super) fn video_box(&self, ui: &mut Ui, url: &str, poster: Option<&str>, size: Vec2, rounding: f32, actions: &mut Vec<UiAction>) {
         let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         ui.painter().rect_filled(rect, rounding, Color32::BLACK);
         let player = self.video_player.as_ref().filter(|p| p.url == url);
         // Nothing but the black box to show yet?
@@ -880,6 +882,7 @@ impl RustCord {
             let icon_url = a.proxy_icon_url.clone().or_else(|| a.icon_url.clone()).filter(|u| !u.is_empty());
             let name_w = text_emoji_width(ui, &a.name, &strong(14.0)).ceil() + if icon_url.is_some() { 32.0 } else { 0.0 };
             let (row, resp) = ui.allocate_exact_size(vec2(name_w.min(w), if icon_url.is_some() { 24.0 } else { 22.0 }), Sense::click());
+            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
             let mut x = row.left();
             if let Some(icon) = icon_url {
                 egui::Image::new(icon).rounding(12.0).paint_at(ui, Rect::from_min_size(row.min, vec2(24.0, 24.0)));

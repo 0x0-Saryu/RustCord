@@ -339,7 +339,7 @@ impl RustCord {
                                     let mut previewed = false;
                                     if preview_w > 0.0 {
                                         let pr = Rect::from_center_size(pos2(r.right() - 16.0, r.center().y), vec2(22.0, 22.0));
-                                        let p = ui.interact(pr, egui::Id::new(("sound_preview", s.id.0, title)), Sense::click());
+                                        let p = ui.interact(pr, egui::Id::new(("sound_preview", s.id.0, title)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                                         ui.painter().text(pr.center(), Align2::CENTER_CENTER, icon::AUDIO, icon_font(13.0), if p.hovered() { t.header_primary } else { t.interactive_normal });
                                         if p.on_hover_text("Preview").clicked() {
                                             preview = Some((*s).clone());

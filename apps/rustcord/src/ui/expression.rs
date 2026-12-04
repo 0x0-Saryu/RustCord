@@ -386,7 +386,7 @@ fn rail<T>(ui: &mut Ui, t: &Theme, id: egui::Id, sections: &[Section<T>], active
             for i in first..last {
                 let s = &sections[i];
                 let r = row(i);
-                let resp = ui.interact(r, id.with(("rail", i)), Sense::click());
+                let resp = ui.interact(r, id.with(("rail", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                 let on = i == active;
                 let hot = resp.hovered();
                 if on || hot {
@@ -426,7 +426,7 @@ fn skin_tone_selector(ui: &mut Ui, t: &Theme, button: Rect, salt: &str) {
         egui::Image::new(picture(tone)).show_loading_spinner(false).paint_at(ui, Rect::from_center_size(cell.center(), vec2(24.0, 24.0)));
     };
     if !open {
-        let resp = ui.interact(button, id.with("button"), Sense::click());
+        let resp = ui.interact(button, id.with("button"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         if resp.hovered() {
             ui.painter().rect_filled(button, 4.0, t.bg_hover);
         }
@@ -443,7 +443,7 @@ fn skin_tone_selector(ui: &mut Ui, t: &Theme, button: Rect, salt: &str) {
     let mut close = false;
     for (i, tone) in order.into_iter().enumerate() {
         let cell = Rect::from_min_size(button.min + vec2(0.0, 38.0 * i as f32), vec2(38.0, 38.0));
-        let resp = ui.interact(cell, id.with(("tone", tone)), Sense::click());
+        let resp = ui.interact(cell, id.with(("tone", tone)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         if resp.hovered() {
             ui.painter().rect_filled(cell, 4.0, t.bg_hover);
         }
@@ -831,7 +831,7 @@ fn masonry(ui: &mut Ui, t: &Theme, salt: &str, tiles: &[Tile], favs: Option<&Fre
             if !ui.is_rect_visible(rect) {
                 continue;
             }
-            let resp = ui.interact(rect, ui.id().with(("gif_tile", i)), Sense::click());
+            let resp = ui.interact(rect, ui.id().with(("gif_tile", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             let hot = resp.hovered();
             ui.painter().rect_filled(rect, 6.0, overlay(0.06));
             if tile.still.ends_with(POSTER) {
@@ -901,7 +901,7 @@ fn gif_home(ui: &mut Ui, t: &Theme, fav_bg: Option<(String, String)>, trending_b
             if !ui.is_rect_visible(rect) {
                 continue;
             }
-            let resp = ui.interact(rect, ui.id().with(("gif_home", i)), Sense::click());
+            let resp = ui.interact(rect, ui.id().with(("gif_home", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             let hot = resp.hovered();
             let rounding = egui::Rounding::same(6.0);
             ui.painter().rect_filled(rect, rounding, overlay(0.08));
@@ -1679,7 +1679,7 @@ impl RustCord {
                     ui.painter().rect_filled(pic, 2.0, Color32::from_black_alpha(153));
                     ui.painter().text(pic.center(), Align2::CENTER_CENTER, icon::LOCK, icon_font(16.0), t.interactive_normal);
                     resp.on_hover_cursor(CursorIcon::NotAllowed);
-                } else if resp.clicked() {
+                } else if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                     picked = Some((e.picked(), ui.input(|i| i.modifiers.shift)));
                 }
             });

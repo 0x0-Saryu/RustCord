@@ -2436,7 +2436,7 @@ impl RustCord {
                 }
 
                 let x = Rect::from_center_size(pos2(row.right() - 18.0, row.center().y), vec2(24.0, 24.0));
-                let xr = ui.interact(x, egui::Id::new(("ss_emoji_delete", id.0)), if can { Sense::click() } else { Sense::hover() });
+                let xr = ui.interact(x, egui::Id::new(("ss_emoji_delete", id.0)), if can { Sense::click() } else { Sense::hover() }).on_hover_cursor(if can { egui::CursorIcon::PointingHand } else { egui::CursorIcon::Default });
                 let deleting = st.busy(|p| matches!(p, Pending::DeleteEmoji(d) if *d == id));
                 if deleting {
                     ui.put(x, egui::Spinner::new().size(14.0));
@@ -2509,7 +2509,7 @@ impl RustCord {
             painter.text(pos2(row.left() + cols[3], row.center().y), Align2::LEFT_CENTER, expires_in(vstr(inv, "expires_at")), FontId::monospace(14.0), t.text_normal);
 
             let x = Rect::from_center_size(pos2(row.right() - 18.0, row.center().y), vec2(24.0, 24.0));
-            let xr = ui.interact(x, egui::Id::new(("ss_revoke", code)), Sense::click());
+            let xr = ui.interact(x, egui::Id::new(("ss_revoke", code)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             let revoking = st.busy(|p| matches!(p, Pending::RevokeInvite { code: c, .. } if c == code));
             if revoking {
                 ui.put(x, egui::Spinner::new().size(14.0));
@@ -3131,6 +3131,7 @@ fn btn(ui: &mut Ui, t: &Theme, kind: Btn, text: &str, enabled: bool) -> Response
     let galley = ui.painter().layout_no_wrap(text.to_string(), bold_font(14.0), fg);
     let size = vec2((galley.size().x + 32.0).max(64.0), 36.0);
     let (rect, resp) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     if ui.is_rect_visible(rect) {
         let hot = enabled && resp.hovered();
         let fill = match kind {
@@ -3191,6 +3192,7 @@ fn back_link(ui: &mut Ui, t: &Theme) -> Response {
 
 fn icon_button(ui: &mut Ui, t: &Theme, glyph: &str, enabled: bool) -> Response {
     let (r, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), if enabled { Sense::click() } else { Sense::hover() });
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     let hot = enabled && resp.hovered();
     if hot {
         ui.painter().rect_filled(r, 6.0, overlay(0.16));
@@ -3277,6 +3279,7 @@ fn add_overwrite_popover(
                     ui.add_space(6.0);
                     let row = |ui: &mut Ui, tag: &str| -> (Rect, Response) {
                         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
+                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                         if resp.hovered() {
                             ui.painter().rect_filled(r, 4.0, overlay(0.08));
                         }
@@ -3554,7 +3557,7 @@ fn tri(ui: &mut Ui, t: &Theme, id: egui::Id, state: i8) -> Option<i8> {
     let mut out = None;
     for (i, s) in [-1i8, 0, 1].into_iter().enumerate() {
         let r = Rect::from_min_size(rect.min + vec2(cell.x * i as f32, 0.0), cell);
-        let resp = ui.interact(r, id.with(i), Sense::click());
+        let resp = ui.interact(r, id.with(i), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         let active = state == s;
         let fill = match (s, active) {
             (-1, true) => t.danger,

@@ -641,6 +641,7 @@ impl RustCord {
         let details = e["changes"].as_array().is_some_and(|c| !c.is_empty()) || !vstr(e, "reason").is_empty();
         let w = ui.available_width();
         let (row, resp) = ui.allocate_exact_size(vec2(w, 60.0), if details { Sense::click() } else { Sense::hover() });
+        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         if ui.is_rect_visible(row) {
             let rounding = if open { Rounding { nw: 8.0, ne: 8.0, sw: 0.0, se: 0.0 } } else { Rounding::same(8.0) };
             ui.painter().rect_filled(row, rounding, if details && resp.hovered() { t.bg_hover } else { t.bg_secondary });

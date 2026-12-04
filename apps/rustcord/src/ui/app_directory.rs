@@ -86,11 +86,11 @@ impl RustCord {
                     ui.set_height(size.y);
                     ui.horizontal(|ui| {
                         if dir.app.is_some() {
-                            back |= ui.add(egui::Button::new(RichText::new(icon::BACK).font(crate::style::icon_font(16.0)).color(t.interactive_normal)).frame(false)).clicked();
+                            back |= ui.add(egui::Button::new(RichText::new(icon::BACK).font(crate::style::icon_font(16.0)).color(t.interactive_normal)).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
                         }
                         ui.label(bold("App Directory").size(20.0).color(t.header_primary));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            close |= ui.add(egui::Button::new(RichText::new(icon::CLOSE).font(crate::style::icon_font(15.0)).color(t.interactive_normal)).frame(false)).clicked();
+                            close |= ui.add(egui::Button::new(RichText::new(icon::CLOSE).font(crate::style::icon_font(15.0)).color(t.interactive_normal)).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
                         });
                     });
                     ui.add_space(14.0);

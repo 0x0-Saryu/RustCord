@@ -137,6 +137,7 @@ fn strong(size: f32) -> FontId {
 /// when picked, the name as a tooltip.
 fn color_swatch(ui: &mut Ui, t: &Theme, g: Option<&crate::style::Gradient>, plain: Color32, selected: bool, name: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     let c = rect.center();
     let r = 22.0;
     match g {
@@ -1040,7 +1041,7 @@ impl RustCord {
             Some(Ok(_)) => true,
             Some(Err(e)) => {
                 ui.label(RichText::new(format!("Couldn't load your settings: {e}")).color(t.danger));
-                if ui.button("Try again").clicked() {
+                if ui.button("Try again").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     self.api("us:settings", reqwest::Method::GET, "/users/@me/settings", None);
                 }
                 false
@@ -1529,7 +1530,7 @@ impl RustCord {
                         ui.add_space(10.0);
                         ui.horizontal(|ui| {
                             ui.add_enabled_ui(!busy, |ui| {
-                                if ui.add(Button::new(RichText::new("Log Out").size(14.0).color(Color32::WHITE)).fill(t.danger).rounding(8.0).min_size(vec2(0.0, 36.0))).clicked() {
+                                if ui.add(Button::new(RichText::new("Log Out").size(14.0).color(Color32::WHITE)).fill(t.danger).rounding(8.0).min_size(vec2(0.0, 36.0))).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                     send = Some((4, reqwest::Method::POST, "/auth/sessions/logout", Some(json!({ "session_id_hashes": [e.device] }))));
                                 }
                             });
@@ -1959,7 +1960,7 @@ impl RustCord {
             Some(Ok(_)) => Some(Vec::new()),
             Some(Err(e)) => {
                 ui.label(RichText::new(format!("Couldn't load this: {e}")).color(t.danger));
-                if ui.button("Try again").clicked() {
+                if ui.button("Try again").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     self.api(tag, reqwest::Method::GET, path.to_string(), None);
                 }
                 None
@@ -3023,8 +3024,8 @@ impl RustCord {
             let w = (ui.available_width() - 140.0).max(120.0);
             let r = ui.add(TextEdit::singleline(&mut self.theme_input).hint_text("https://…/theme.css   or   C:\\path\\to\\theme.css").desired_width(w));
             load |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            load |= ui.add(Button::new(RichText::new("Load").color(Color32::WHITE)).fill(t.accent)).clicked();
-            reset = ui.button("Reset").clicked();
+            load |= ui.add(Button::new(RichText::new("Load").color(Color32::WHITE)).fill(t.accent)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
+            reset = ui.button("Reset").on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
         });
         if load {
             let src = self.theme_input.clone();
@@ -3069,7 +3070,7 @@ impl RustCord {
         subheading(ui, t, "QuickCSS");
         ui.label(RichText::new("Variables set here override the theme, e.g.  :root { --brand-experiment: #e8590c; }").color(t.text_muted));
         ui.add(TextEdit::multiline(&mut self.quick_css_input).code_editor().desired_rows(8).desired_width(f32::INFINITY));
-        if ui.button("Apply QuickCSS").clicked() {
+        if ui.button("Apply QuickCSS").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             self.save_quick_css();
         }
     }

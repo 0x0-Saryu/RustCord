@@ -1224,6 +1224,7 @@ impl RustCord {
                     }
                     for row in &page_rows {
                         let (r, resp) = ui.allocate_exact_size(vec2(full, 56.0), Sense::click());
+                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                         let rr = Rect::from_x_y_ranges(inner_l..=(inner_l + inner_w), r.y_range());
                         if !ui.is_rect_visible(r) {
                             continue;
@@ -1339,6 +1340,7 @@ impl RustCord {
                             let nav = |ui: &mut Ui, label: &str, glyph: &str, left_glyph: bool, enabled: bool| -> bool {
                                 let g = ui.painter().layout_no_wrap(label.to_string(), strong(14.0), t.header_primary);
                                 let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 30.0, 30.0), if enabled { Sense::click() } else { Sense::hover() });
+                                let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                                 let c = if !enabled { t.interactive_muted } else if resp.hovered() { t.header_primary } else { t.interactive_normal };
                                 if enabled && resp.hovered() {
                                     ui.painter().rect_filled(r, 6.0, t.bg_hover);
@@ -1537,7 +1539,7 @@ impl RustCord {
                             let (row, _) = ui.allocate_exact_size(vec2(full, 250.0), Sense::hover());
                             for (j, prod) in chunk.iter().enumerate() {
                                 let r = Rect::from_min_size(pos2(left + j as f32 * (cw + gap), row.top()), vec2(cw, 250.0));
-                                let resp = ui.interact(r, egui::Id::new(("gp_product", row.top() as i64, j)), Sense::click());
+                                let resp = ui.interact(r, egui::Id::new(("gp_product", row.top() as i64, j)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                                 let p = ui.painter();
                                 p.rect_filled(r, 12.0, if resp.hovered() { t.bg_secondary_alt } else { t.bg_secondary });
                                 p.rect_stroke(r, 12.0, Stroke::new(1.0_f32, t.border_subtle));

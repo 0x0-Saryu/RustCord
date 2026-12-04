@@ -678,7 +678,7 @@ impl RustCord {
         let Some(w) = self.watching.iter().find(|w| w.streamer == streamer) else { return out };
         let (connected, size, tex, channel) = (w.connected, w.size, w.frame.clone(), w.channel);
         let stats = w.handle.as_ref().map(|h| h.stats()).unwrap_or_default();
-        let resp = ui.interact(rect, egui::Id::new(("watch_video", streamer.0)), Sense::click());
+        let resp = ui.interact(rect, egui::Id::new(("watch_video", streamer.0)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         let hovered = ui.rect_contains_pointer(rect);
         let p = ui.painter_at(rect.expand(3.0));
         p.rect_filled(rect, 12.0, Color32::BLACK);
@@ -1028,6 +1028,7 @@ impl RustCord {
                         ui.label(RichText::new("Screen Share").font(FontId::new(20.0, egui::FontFamily::Name(crate::style::BOLD.into()))).color(t.header_primary));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let (x, r) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
+                            let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
                             if r.hovered() {
                                 ui.painter().rect_filled(x, 6.0, overlay(0.16));
                             }
@@ -1152,7 +1153,7 @@ impl RustCord {
                                     go = Some((s, pk.quality, pk.audio));
                                 }
                             }
-                            if ui.add(egui::Button::new(RichText::new("Cancel").size(14.0).color(t.header_primary)).frame(false)).clicked() {
+                            if ui.add(egui::Button::new(RichText::new("Cancel").size(14.0).color(t.header_primary)).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 close = true;
                             }
                         });

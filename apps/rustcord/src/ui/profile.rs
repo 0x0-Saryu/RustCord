@@ -250,6 +250,7 @@ fn role_chip(ui: &mut Ui, t: &crate::style::Theme, r: &discord::model::Role, rem
 fn more_badges(ui: &mut Ui, t: &crate::style::Theme, hidden: usize) -> egui::Response {
     let galley = ui.painter().layout_no_wrap(format!("+{hidden}"), FontId::proportional(14.0), t.header_primary);
     let (r, resp) = ui.allocate_exact_size(vec2((galley.size().x + 4.0).max(20.0), 20.0), Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     ui.painter().galley(r.center() - galley.size() / 2.0, galley, t.header_primary);
     resp
 }
@@ -406,7 +407,7 @@ fn connection_row(ui: &mut Ui, t: &crate::style::Theme, a: &discord::model::Conn
     let id = egui::Id::new(("conn_name", &a.kind, &a.id));
     match link {
         Some(url) => {
-            let resp = ui.interact(hit, id, Sense::click());
+            let resp = ui.interact(hit, id, Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             let ext = Rect::from_min_size(pos2(x + name_w + 2.0, y + 1.0), vec2(16.0, 16.0));
             egui::Image::new(brand::link_external()).tint(t.text_normal).paint_at(ui, ext);
             if resp.hovered() {
@@ -762,6 +763,7 @@ impl RustCord {
                 // (16 px pictures overlapping by 3, then 4 px.)
                 let av_w = if n > 0 { 16.0 + (n - 1) as f32 * 13.0 + 4.0 } else { 0.0 };
                 let (r, resp) = ui.allocate_exact_size(vec2(av_w + galley.size().x, row_h), Sense::click());
+                let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                 for (i, u) in avatars.iter().take(3).enumerate() {
                     let a = Rect::from_min_size(pos2(r.left() + i as f32 * 13.0, r.center().y - 8.0), vec2(16.0, 16.0));
                     if i > 0 {
@@ -995,6 +997,7 @@ impl RustCord {
     fn game_collection(&self, ui: &mut Ui, t: &crate::style::Theme, games: &[Id], themed: bool, label_px: f32) -> bool {
         const SLOTS: usize = 4;
         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
+        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         // --background-surface-higher; on a profile theme, mod 16 %.
         let fill = match (themed, resp.hovered()) {
             (true, hovered) => overlay(if hovered { 0.24 } else { 0.16 }),
@@ -1344,7 +1347,7 @@ impl RustCord {
                     Some(Ok(v)) => v["note"].as_str().filter(|n| !n.is_empty()).map(str::to_string),
                     _ => None,
                 };
-                let resp = ui.interact(note, egui::Id::new(("profile_add_note", user.id.0, kind as u8)), Sense::click());
+                let resp = ui.interact(note, egui::Id::new(("profile_add_note", user.id.0, kind as u8)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                 let (uri, svg) = if written.is_some() { ("bytes://paper.svg", PAPER_SVG) } else { ("bytes://paper-plus.svg", PAPER_PLUS_SVG) };
                 let tint = if resp.hovered() { t.header_primary } else { t.interactive_normal };
                 egui::Image::new(egui::ImageSource::Bytes { uri: uri.into(), bytes: egui::load::Bytes::Static(svg.as_bytes()) })
@@ -1440,6 +1443,7 @@ impl RustCord {
                     }
                     if pick_tag {
                         let (r, resp) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
+                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                         if resp.hovered() || self.tag_picker.is_some() {
                             ui.painter().rect_filled(r, 4.0, overlay(0.16));
                         }
@@ -1881,6 +1885,7 @@ impl RustCord {
                             }
                             for r in options {
                                 let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+                                let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                                 if resp.hovered() {
                                     ui.painter().rect_filled(row, 4.0, overlay(0.16));
                                 }
@@ -2620,6 +2625,7 @@ impl RustCord {
         // One menu row: icon (or status dot), label, optional chevron.
         let row = |ui: &mut Ui, glyph: Option<&str>, dot: Option<&str>, label: &str, chevron: bool, color: Color32| -> egui::Response {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
+            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
             if resp.hovered() {
                 ui.painter().rect_filled(r, 8.0, overlay(0.16));
             }
@@ -2828,6 +2834,7 @@ impl RustCord {
                                 ] {
                                     let h = if hint.is_empty() { 36.0 } else { 52.0 };
                                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
+                                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                                     if resp.hovered() {
                                         ui.painter().rect_filled(r, 6.0, overlay(0.16));
                                     }
@@ -2967,6 +2974,7 @@ impl RustCord {
                                 field.request_focus();
                                 save |= field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                                 let (x, b) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
+                                let b = b.on_hover_cursor(egui::CursorIcon::PointingHand);
                                 ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(10.0), if b.hovered() { t.header_primary } else { t.interactive_normal });
                                 clear |= b.on_hover_text("Clear status").clicked();
                             });
@@ -2974,8 +2982,8 @@ impl RustCord {
                         ui.add_space(18.0);
                         ui.horizontal(|ui| {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                save |= ui.add(Button::new(bold("Save").size(14.0).color(Color32::WHITE)).fill(t.accent).rounding(8.0).min_size(vec2(96.0, 36.0))).clicked();
-                                cancel |= ui.add(Button::new(RichText::new("Cancel").size(14.0).color(t.header_primary)).frame(false)).clicked();
+                                save |= ui.add(Button::new(bold("Save").size(14.0).color(Color32::WHITE)).fill(t.accent).rounding(8.0).min_size(vec2(96.0, 36.0))).on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
+                                cancel |= ui.add(Button::new(RichText::new("Cancel").size(14.0).color(t.header_primary)).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
                             });
                         });
                     });
@@ -3111,7 +3119,7 @@ impl RustCord {
                 }
             }
             let x = Rect::from_min_size(pos2(modal.right() - 40.0, modal.top() + 8.0 + bar), vec2(32.0, 32.0));
-            let xr = ui.interact(x, egui::Id::new("full_profile_close"), Sense::click());
+            let xr = ui.interact(x, egui::Id::new("full_profile_close"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             ui.painter().rect(x, 8.0, if xr.hovered() { overlay(0.2) } else { overlay(0.12) }, Stroke::new(1.0_f32, crate::style::rgba(151, 151, 159, 10)));
             ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(14.0), t.header_primary);
             close |= xr.clicked();
@@ -3594,7 +3602,7 @@ impl RustCord {
             }
             // Close, over the banner.
             let x = Rect::from_center_size(pos2(banner.right() - 24.0, banner.top() + 24.0), vec2(30.0, 30.0));
-            let xr = ui.interact(x, egui::Id::new("bot_profile_close"), Sense::click());
+            let xr = ui.interact(x, egui::Id::new("bot_profile_close"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             ui.painter().circle_filled(x.center(), 15.0, Color32::from_black_alpha(if xr.hovered() { 190 } else { 140 }));
             ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(12.0), Color32::WHITE);
             close |= xr.clicked();
@@ -3799,6 +3807,7 @@ impl RustCord {
                 ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                     let row = |ui: &mut Ui, selected: bool| -> (Rect, egui::Response) {
                         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
+                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                         if resp.hovered() || selected {
                             ui.painter().rect_filled(r, 6.0, overlay(if selected { 0.12 } else { 0.16 }));
                         }
@@ -3915,6 +3924,7 @@ impl RustCord {
                 ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                     for (i, (label, sub, avatar, _)) in items.iter().enumerate() {
                         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                         if resp.hovered() || (i == 0 && !q.is_empty()) {
                             ui.painter().rect_filled(rect, 4.0, t.bg_hover);
                         }

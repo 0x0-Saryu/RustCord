@@ -548,7 +548,7 @@ impl RustCord {
                             ui.add_space(24.0);
                             ui.horizontal(|ui| {
                                 let other = if d.https { "Verify using DNS" } else { "Verify using HTTPS" };
-                                if ui.add(egui::Button::new(egui::RichText::new(other).font(crate::style::medium(14.0)).color(t.text_link)).frame(false)).clicked() {
+                                if ui.add(egui::Button::new(egui::RichText::new(other).font(crate::style::medium(14.0)).color(t.text_link)).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                     switch_way = true;
                                 }
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -662,7 +662,7 @@ fn notice(ui: &mut Ui, t: &Theme, text: &str, critical: bool) {
 fn primary(ui: &mut Ui, label: &str, enabled: bool, busy: bool) -> egui::Response {
     let brand = crate::style::rgba(0x58, 0x65, 0xf2, 255);
     let text = if busy { "…" } else { label };
-    ui.add_enabled(enabled, egui::Button::new(egui::RichText::new(text).font(crate::style::medium(14.0)).color(Color32::WHITE)).fill(brand).rounding(8.0).min_size(vec2(96.0, 38.0)))
+    ui.add_enabled(enabled, egui::Button::new(egui::RichText::new(text).font(crate::style::medium(14.0)).color(Color32::WHITE)).fill(brand).rounding(8.0).min_size(vec2(96.0, 38.0))).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Cancel (secondary) and the action, on the right. (cancelled, confirmed)
@@ -671,7 +671,7 @@ fn dialog_buttons(ui: &mut Ui, t: &Theme, cancel: &str, action: &str, enabled: b
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         a = primary(ui, action, enabled, busy).clicked();
         ui.add_space(8.0);
-        c = ui.add(egui::Button::new(egui::RichText::new(cancel).font(crate::style::medium(14.0)).color(t.header_primary)).fill(overlay(0.12)).rounding(8.0).min_size(vec2(96.0, 38.0))).clicked();
+        c = ui.add(egui::Button::new(egui::RichText::new(cancel).font(crate::style::medium(14.0)).color(t.header_primary)).fill(overlay(0.12)).rounding(8.0).min_size(vec2(96.0, 38.0))).on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
     });
     (c, a)
 }

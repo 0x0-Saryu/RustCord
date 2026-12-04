@@ -264,18 +264,18 @@ impl RustCord {
                     ui.horizontal(|ui| {
                         if *confirm_delete {
                             ui.label(RichText::new("Delete this channel for good?").color(t.danger));
-                            if ui.add(Button::new(bold("Delete").color(Color32::WHITE)).fill(t.danger)).clicked() {
+                            if ui.add(Button::new(bold("Delete").color(Color32::WHITE)).fill(t.danger)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 self.backend.send(Command::DeleteChannel(channel));
                                 done = true;
                             }
-                            if ui.button("Keep it").clicked() {
+                            if ui.button("Keep it").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 *confirm_delete = false;
                             }
-                        } else if ui.add(Button::new(RichText::new("Delete Channel").color(t.danger)).frame(false)).clicked() {
+                        } else if ui.add(Button::new(RichText::new("Delete Channel").color(t.danger)).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             *confirm_delete = true;
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add(Button::new(bold("Save Changes").color(Color32::WHITE)).fill(t.accent).rounding(6.0)).clicked() {
+                            if ui.add(Button::new(bold("Save Changes").color(Color32::WHITE)).fill(t.accent).rounding(6.0)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 let mut patch = json!({ "name": name.trim() });
                                 if is_text {
                                     patch["topic"] = json!(topic.trim());
@@ -285,7 +285,7 @@ impl RustCord {
                                 self.backend.send(Command::EditChannel { channel, patch });
                                 done = true;
                             }
-                            if ui.button("Cancel").clicked() {
+                            if ui.button("Cancel").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 done = true;
                             }
                         });
@@ -357,7 +357,7 @@ impl RustCord {
                     }
                     ui.add_space(16.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(Button::new(bold("Save").color(Color32::WHITE)).fill(t.accent).rounding(6.0)).clicked() {
+                        if ui.add(Button::new(bold("Save").color(Color32::WHITE)).fill(t.accent).rounding(6.0)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             let mut body = json!({});
                             if can_nick {
                                 // An empty nickname clears it.
@@ -383,7 +383,7 @@ impl RustCord {
                             }
                             done = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button("Cancel").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             done = true;
                         }
                     });
@@ -397,11 +397,11 @@ impl RustCord {
                     ui.label(RichText::new("You won't be able to rejoin this server unless you are re-invited.").color(t.text_normal));
                     ui.add_space(16.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(Button::new(bold("Leave Server").color(Color32::WHITE)).fill(t.danger).rounding(6.0)).clicked() {
+                        if ui.add(Button::new(bold("Leave Server").color(Color32::WHITE)).fill(t.danger).rounding(6.0)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             self.backend.send(Command::LeaveGuild(guild));
                             done = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button("Cancel").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             done = true;
                         }
                     });
@@ -416,11 +416,11 @@ impl RustCord {
                     ui.label(RichText::new(format!("Are you sure you want to delete {what}? This cannot be undone.")).color(t.text_normal));
                     ui.add_space(16.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(Button::new(bold(title).color(Color32::WHITE)).fill(t.danger).rounding(6.0)).clicked() {
+                        if ui.add(Button::new(bold(title).color(Color32::WHITE)).fill(t.danger).rounding(6.0)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             self.backend.send(Command::DeleteChannel(channel));
                             done = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button("Cancel").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             done = true;
                         }
                     });
@@ -471,7 +471,7 @@ fn create_channel_dialog(
                     ui.label(RichText::new(format!("in {p}")).size(14.0).color(t.text_muted));
                 }
                 let x = Rect::from_center_size(pos2(top.x + 412.0 - 10.0, top.y + 12.0), vec2(24.0, 24.0));
-                let xr = ui.interact(x, egui::Id::new("create_channel_close"), Sense::click());
+                let xr = ui.interact(x, egui::Id::new("create_channel_close"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                 ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(15.0), if xr.hovered() { t.header_primary } else { t.interactive_normal });
                 close |= xr.clicked();
                 ui.add_space(24.0);

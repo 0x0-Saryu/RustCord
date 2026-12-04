@@ -552,7 +552,7 @@ impl RustCord {
                             }
                         }
                     });
-                } else if ui.button("Select a channel or category…").clicked() {
+                } else if ui.button("Select a channel or category…").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     *override_pick = true;
                 }
                 if !overrides.is_empty() {
@@ -1057,6 +1057,7 @@ fn menu_width<A>(ctx: &egui::Context, rows: &[Row<A>]) -> f32 {
 /// A two-line menu row: label with a muted line under it ("All Messages").
 fn sub_row(ui: &mut Ui, t: &Theme, glyph: Option<&str>, label: &str, sub: &str, right: Option<&str>, enabled: bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), if enabled { Sense::click() } else { Sense::hover() });
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     if enabled && resp.hovered() {
         ui.painter().rect_filled(r, 4.0, t.bg_hover);
     }
@@ -1119,7 +1120,7 @@ fn dialog(ctx: &egui::Context, t: &Theme, title: &str, subtitle: Option<&str>, w
                     ui.add(egui::Label::new(RichText::new(s).size(14.0).color(t.text_muted)).wrap());
                 }
                 let x = Rect::from_center_size(pos2(top.x + width - 10.0, top.y + 12.0), vec2(24.0, 24.0));
-                let xr = ui.interact(x, egui::Id::new("guild_dialog_x"), Sense::click());
+                let xr = ui.interact(x, egui::Id::new("guild_dialog_x"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                 ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, crate::style::icon_font(15.0), if xr.hovered() { t.header_primary } else { t.interactive_normal });
                 close |= xr.clicked();
                 ui.add_space(18.0);
@@ -1170,11 +1171,11 @@ fn check_box(ui: &mut Ui, t: &Theme, on: bool) -> bool {
 }
 
 fn primary(ui: &mut Ui, t: &Theme, text: &str) -> egui::Response {
-    ui.add(egui::Button::new(bold(text).size(14.0).color(Color32::WHITE)).fill(t.accent).rounding(8.0).min_size(vec2(96.0, 38.0)))
+    ui.add(egui::Button::new(bold(text).size(14.0).color(Color32::WHITE)).fill(t.accent).rounding(8.0).min_size(vec2(96.0, 38.0))).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn secondary(ui: &mut Ui, t: &Theme, text: &str) -> egui::Response {
-    ui.add(egui::Button::new(bold(text).size(14.0).color(t.header_primary)).fill(crate::style::overlay(0.12)).rounding(8.0).min_size(vec2(96.0, 38.0)))
+    ui.add(egui::Button::new(bold(text).size(14.0).color(t.header_primary)).fill(crate::style::overlay(0.12)).rounding(8.0).min_size(vec2(96.0, 38.0))).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// A dialog's button row, right-aligned (only as tall as its buttons).

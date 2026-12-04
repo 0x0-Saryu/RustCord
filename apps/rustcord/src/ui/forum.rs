@@ -680,7 +680,7 @@ impl RustCord {
                     } else if let Some(e) = &self.forum.error {
                         note(ui, &format!("Couldn't load the posts: {e}"));
                         ui.vertical_centered(|ui| {
-                            if ui.link("Try again").clicked() {
+                            if ui.link("Try again").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 reload = true;
                             }
                         });

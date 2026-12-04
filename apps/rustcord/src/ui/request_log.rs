@@ -179,7 +179,7 @@ impl RustCord {
             ui.checkbox(&mut st.api, "API");
             ui.checkbox(&mut st.media, "Pictures & media");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                clear = ui.button("Clear").clicked();
+                clear = ui.button("Clear").on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
                 let paused = st.paused.is_some();
                 if ui.selectable_label(paused, if paused { "Paused" } else { "Pause" }).clicked() {
                     st.paused = if paused { None } else { Some(reqlog::latest()) };
@@ -238,6 +238,7 @@ impl RustCord {
             ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, ROW, rows.len(), |ui, range| {
                 for e in &rows[range] {
                     let (r, resp) = ui.allocate_exact_size(vec2(width, ROW), Sense::click());
+                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                     if resp.hovered() {
                         ui.painter().rect_filled(r, 4.0, overlay(0.06));
                     }

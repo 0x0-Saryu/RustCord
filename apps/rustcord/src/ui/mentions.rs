@@ -513,7 +513,7 @@ impl RustCord {
                 let e = &entries[i];
                 let row = Rect::from_min_size(pos2(rect.left() + 8.0, y), vec2(rect.width() - 16.0, h));
                 y += h;
-                let resp = ui.interact(row, egui::Id::new(("mention_row", i)), Sense::click());
+                let resp = ui.interact(row, egui::Id::new(("mention_row", i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                 if resp.hovered() && ui.input(|inp| inp.pointer.delta() != egui::Vec2::ZERO) {
                     self.compose.mention_sel = i;
                 }

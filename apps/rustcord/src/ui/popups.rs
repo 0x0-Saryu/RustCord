@@ -259,6 +259,7 @@ impl RustCord {
                 ScrollArea::vertical().max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
                     for (id, label, sub, avatar, dm) in &dests {
                         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
+                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                         let selected = f.target == Some(*id);
                         if selected || resp.hovered() {
                             ui.painter().rect_filled(rect, 4.0, t.bg_hover);
@@ -313,7 +314,7 @@ impl RustCord {
                         Button::new(RichText::new("Send").color(Color32::WHITE)).fill(t.accent).min_size(vec2(90.0, 36.0)),
                     );
                     send |= send_btn.clicked();
-                    cancel |= ui.add(Button::new("Cancel").frame(false).min_size(vec2(70.0, 36.0))).clicked();
+                    cancel |= ui.add(Button::new("Cancel").frame(false).min_size(vec2(70.0, 36.0))).on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
                 });
             });
         // Clicking off the dialog closes it, unless a message is typed in.
