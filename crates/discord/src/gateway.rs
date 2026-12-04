@@ -609,9 +609,11 @@ where
                 Some(Ok(WsMessage::Close(frame))) => {
                     let reason = frame.as_ref().map(|f| f.reason.to_string()).unwrap_or_default();
                     let code = frame.map(|f| u16::from(f.code)).unwrap_or(1000);
+                    // Discord's reason says which check failed (as for 4004).
+                    log::info!("gateway: Discord closed the connection: {code} {reason}");
                     if code == 4002 {
                         // Discord couldn't take something we sent: say what.
-                        log::warn!("gateway: Discord closed with 4002 ({reason}); last payloads sent:");
+                        log::warn!("gateway: last payloads sent before the 4002:");
                         // (The payloads themselves stay out of the log file:
                         // they can hold a custom status or a search.)
                         for (op, len, preview) in &st.recent {
