@@ -718,7 +718,7 @@ impl RustCord {
     }
 
     /// Save the RustCord-only preferences and apply them.
-    pub(super) fn save_prefs(&self) {
+    pub(crate) fn save_prefs(&self) {
         crate::features::save_prefs(self.config_dir.as_deref(), &self.prefs);
         crate::features::apply_prefs(&self.prefs);
     }
@@ -764,8 +764,8 @@ impl RustCord {
         self.api_get_once("us:connections", "/users/@me/connections");
         let t = self.theme.clone();
         let screen = ctx.screen_rect();
-        // (A Connections dialog takes Escape and outside clicks itself.)
-        let dialog = super::connections::dialog_open(ctx);
+        // (A Connections or Keyboard Shortcuts dialog takes Escape and outside clicks itself.)
+        let dialog = super::connections::dialog_open(ctx) || self.shortcuts_open;
         let mut close = !dialog && ctx.input(|i| i.key_pressed(Key::Escape));
         // Dimmed app behind.
         egui::Area::new(egui::Id::new("settings_bg")).order(Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
@@ -832,7 +832,14 @@ impl RustCord {
             ui.painter().text(pos2(search_rect.left() + 18.0, search_rect.center().y), Align2::CENTER_CENTER, icon::SEARCH, icon_font(15.0), t.interactive_normal);
             let mut query: String = ui.data(|d| d.get_temp(search_id)).unwrap_or_default();
             let mut qui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(search_rect.left() + 34.0, search_rect.top()), search_rect.max - vec2(8.0, 0.0))).layout(Layout::left_to_right(Align::Center)));
-            qui.add(TextEdit::singleline(&mut query).frame(false).hint_text(RichText::new("Search").color(t.text_muted)).font(FontId::proportional(16.0)).desired_width(f32::INFINITY));
+            qui.add(
+                TextEdit::singleline(&mut query)
+                    .id(egui::Id::new("settings_search_edit"))
+                    .frame(false)
+                    .hint_text(RichText::new("Search").color(t.text_muted))
+                    .font(FontId::proportional(16.0))
+                    .desired_width(f32::INFINITY),
+            );
             ui.data_mut(|d| d.insert_temp(search_id, query.clone()));
             let q = query.trim().to_lowercase();
 
@@ -1002,14 +1009,18 @@ impl RustCord {
             }
         });
         if close {
-            self.settings_open = false;
-            ctx.data_mut(|d| {
-                d.remove::<String>(search_id);
-                d.remove::<bool>(egui::Id::new("settings_ptt_recording"));
-            });
-            // (Anything typed for an account change is forgotten.)
-            self.account_edit = Default::default();
+            self.close_settings(ctx);
         }
+    }
+
+    pub(crate) fn close_settings(&mut self, ctx: &egui::Context) {
+        self.settings_open = false;
+        ctx.data_mut(|d| {
+            d.remove::<String>(egui::Id::new("settings_search"));
+            d.remove::<bool>(egui::Id::new("settings_ptt_recording"));
+        });
+        // (Anything typed for an account change is forgotten.)
+        self.account_edit = Default::default();
     }
 
     /// Open another page of settings (a "Related Settings" card).
@@ -2757,39 +2768,23 @@ impl RustCord {
         self.ptt_shortcut_row(ui, t);
 
         section(ui, t, general + 1, "Default Keybinds");
-        note(ui, t, "RustCord's built-in keyboard shortcuts.");
-        let groups: &[(&str, &[(&str, &[&str])])] = &[
-            (
-                "Chat",
-                &[
-                    ("Send message", &["ENTER"]),
-                    ("New line", &["SHIFT", "ENTER"]),
-                    ("Mark channel as read / cancel a reply", &["ESC"]),
-                    ("Pick from a mention, emoji or command list", &["TAB"]),
-                    ("Move in a mention, emoji or command list", &["↑", "↓"]),
-                ],
-            ),
-            (
-                "Messages",
-                &[
-                    ("Save an edit", &["ENTER"]),
-                    ("Cancel an edit", &["ESC"]),
-                    ("Select messages (MessageSelect plugin)", &["CTRL", "SHIFT", "CLICK"]),
-                    ("Copy the selected messages", &["CTRL", "C"]),
-                ],
-            ),
-            ("Miscellaneous", &[("Close a window or menu", &["ESC"]), ("Reload RustCord", &["CTRL", "R"])]),
-        ];
-        for (name, rows) in groups {
+        use super::shortcuts::{groups, hint, key_text, COMBOS_TOGGLE, MAC};
+        note(ui, t, &format!("RustCord's built-in keyboard shortcuts. {} shows them anywhere.", hint(COMBOS_TOGGLE, MAC)));
+        for (name, list) in groups(MAC) {
             subheading(ui, t, name);
-            for (what, keys) in rows.iter() {
+            for s in list {
                 ui.horizontal(|ui| {
                     ui.set_height(36.0);
-                    ui.label(RichText::new(*what).size(16.0).color(t.text_normal));
+                    ui.label(RichText::new(s.label).size(16.0).color(t.text_normal));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        for k in keys.iter().rev() {
-                            keycap(ui, t, k);
+                        for (i, combo) in s.combos.iter().rev().enumerate() {
+                            if i > 0 {
+                                ui.add_space(8.0);
+                            }
+                            for &k in combo.iter().rev() {
+                                keycap(ui, t, key_text(k, MAC));
+                            }
                         }
                     });
                 });

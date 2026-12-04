@@ -832,6 +832,7 @@ impl RustCord {
                         let search = ui.put(
                             text_r,
                             TextEdit::singleline(&mut self.search_input)
+                                .id(egui::Id::new("chat_search_input"))
                                 .frame(false)
                                 .font(crate::style::medium(14.0))
                                 .hint_text(RichText::new(hint).font(crate::style::medium(14.0)).color(hint_color))
@@ -1117,8 +1118,8 @@ impl RustCord {
         close
     }
 
-    /// Rencord's MessageSelect, before the chat is drawn: whether Ctrl + Shift
-    /// is picking messages, and Ctrl + C / Esc on the picked ones.
+    /// Rencord's MessageSelect, before the chat is drawn: whether Ctrl/Cmd + Shift
+    /// is picking messages, and Ctrl/Cmd + C / Esc on the picked ones.
     fn message_select_input(&mut self, ch: Id) {
         let Some(plugin) = self.rencord.enabled(rencord::plugins::message_select::ID) else {
             self.picking = false;
@@ -1128,7 +1129,7 @@ impl RustCord {
         if self.picked_msgs.0 != ch {
             self.picked_msgs = (ch, Default::default());
         }
-        self.picking = self.ctx.input(|i| i.modifiers.ctrl && i.modifiers.shift && !i.modifiers.alt);
+        self.picking = self.ctx.input(|i| i.modifiers.command && i.modifiers.shift && !i.modifiers.alt);
         if self.picked_msgs.1.is_empty() {
             return;
         }
@@ -4125,6 +4126,7 @@ impl RustCord {
         // Otherwise keep the composer focused, like Discord, unless something else wants focus.
         let nothing_focused = ui.memory(|m| m.focused().is_none()) && self.compose.blurred != Some(ch);
         let overlay = self.settings_open
+            || self.shortcuts_open
             || self.server_settings_is_open()
             || self.full_profile.is_some()
             || self.quest_video.is_some()

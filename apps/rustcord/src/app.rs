@@ -168,6 +168,8 @@ pub struct RustCord {
     pub restore_nav: Option<(Option<Id>, Option<Id>)>,
     /// nav.json has changes to write (since when).
     pub nav_dirty: std::cell::Cell<Option<Instant>>,
+    /// A keyboard zoom not written to prefs.json yet (since when).
+    pub zoom_unsaved: Option<Instant>,
 
     pub drafts: HashMap<Id, String>,
     pub reply: Option<ReplyTarget>,
@@ -185,6 +187,7 @@ pub struct RustCord {
 
     pub settings_open: bool,
     pub settings_tab: SettingsTab,
+    pub shortcuts_open: bool,
     pub toasts: Vec<Toast>,
 
     pub config_dir: Option<std::path::PathBuf>,
@@ -591,6 +594,7 @@ impl RustCord {
             scroll_restore: Default::default(),
             restore_nav: nav.as_ref().map(|n| (n.guild, n.channel)),
             nav_dirty: Default::default(),
+            zoom_unsaved: None,
             drafts: HashMap::new(),
             reply: None,
             last_typing_sent: None,
@@ -602,6 +606,7 @@ impl RustCord {
             picking: false,
             settings_open: false,
             settings_tab: SettingsTab::Account,
+            shortcuts_open: false,
             toasts: Vec::new(),
             config_dir,
             frequent,
@@ -1068,6 +1073,7 @@ impl RustCord {
     /// Close whatever is open: it belonged to the session that is ending.
     fn close_session_ui(&mut self) {
         self.settings_open = false;
+        self.shortcuts_open = false;
         self.emoji_picker = None;
         self.forward = None;
         self.profile = None;
@@ -3699,10 +3705,11 @@ fn dev_input(raw: &mut egui::RawInput) {
             raw.events.push(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, *dy), modifiers });
         }
         ("key", _) => {
-            // `key Enter`, or with Ctrl: `key ctrl+K`.
-            let (mods, name) = match rest.trim().strip_prefix("ctrl+") {
+            // `key Enter`, or with Ctrl/Cmd: `key ctrl+K` / `key cmd+K`.
+            let trimmed = rest.trim();
+            let (mods, name) = match trimmed.strip_prefix("ctrl+").or_else(|| trimmed.strip_prefix("cmd+")) {
                 Some(n) => (egui::Modifiers::COMMAND, n),
-                None => (modifiers, rest.trim()),
+                None => (modifiers, trimmed),
             };
             if let Some(key) = egui::Key::from_name(name) {
                 for pressed in [true, false] {
@@ -3713,7 +3720,7 @@ fn dev_input(raw: &mut egui::RawInput) {
         ("text", _) => raw.events.push(egui::Event::Text(rest.to_string())),
         ("hold", _) => {
             if let Ok(mut held) = HELD.lock() {
-                let ctrl = rest.contains("ctrl");
+                let ctrl = rest.contains("ctrl") || rest.contains("cmd");
                 *held = egui::Modifiers { ctrl, command: ctrl, shift: rest.contains("shift"), ..Default::default() };
             }
         }
@@ -3870,6 +3877,9 @@ impl eframe::App for RustCord {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.save_nav();
+        if self.zoom_unsaved.take().is_some() {
+            self.save_prefs();
+        }
     }
 
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
@@ -3899,23 +3909,7 @@ impl eframe::App for RustCord {
             crate::linux::pump(ctx, web_page_open);
         }
         self.tray_actions(ctx);
-        // Ctrl + R reloads the client, like Discord. (Not AltGr + R, which is
-        // Ctrl + Alt on Windows and types a letter on some layouts; holding
-        // the keys down reloads once.) The key is taken before anything else
-        // sees it.
-        let mut reload = false;
-        ctx.input_mut(|i| {
-            i.events.retain(|e| match e {
-                egui::Event::Key { key: egui::Key::R, pressed: true, repeat, modifiers, .. } if modifiers.command && !modifiers.alt => {
-                    reload |= !*repeat;
-                    false
-                }
-                _ => true,
-            });
-        });
-        if reload {
-            self.refresh(ctx);
-        }
+        self.handle_shortcuts(ctx);
         self.pump_events();
         if let (Some(action), Some(ch)) = (DEV_ACTION.lock().ok().and_then(|mut a| a.take()), self.current_channel) {
             match action {
@@ -3988,6 +3982,7 @@ impl eframe::App for RustCord {
         self.manage_captcha(ctx, frame);
         self.manage_players(ctx, frame);
         self.settings_window(ctx);
+        self.keyboard_combos_ui(ctx);
         self.request_log_ui(ctx);
         self.spam_warnings_ui(ctx);
         self.leaving_ui(ctx);
