@@ -10,6 +10,40 @@ use eframe::egui::{
     Rect, Response, ScrollArea, Sense, Stroke, TopBottomPanel, Ui,
 };
 
+impl RustCord {
+    /// Rencord's TypingIndicator: who's typing in `channel` ("Name is
+    /// typing…"), when the plugin is on and its settings let this channel
+    /// show, and how long until the first of them stops counting. Like
+    /// Vencord's, people you've blocked don't count.
+    fn typing_indicator(&self, channel: Id, selected: bool, muted: bool) -> Option<(String, std::time::Duration)> {
+        const TYPING_FOR: std::time::Duration = std::time::Duration::from_secs(10);
+        let plugin = self.rencord.enabled(rencord::plugins::ui_plugins::TYPING_INDICATOR_ID)?;
+        if (muted && !plugin.settings.bool("includeMutedChannels")) || (selected && !plugin.settings.bool("includeCurrentChannel")) {
+            return None;
+        }
+        let me = self.store.me_id();
+        let mut ends = TYPING_FOR;
+        let names: Vec<&str> = self
+            .store
+            .typing
+            .get(&channel)?
+            .iter()
+            .filter(|t| Some(t.user) != me && !self.store.relationships.get(&t.user).is_some_and(|r| r.kind == 2))
+            .filter_map(|t| {
+                ends = ends.min(TYPING_FOR.checked_sub(t.since.elapsed())?);
+                Some(t.name.as_str())
+            })
+            .collect();
+        let tip = match names.as_slice() {
+            [] => return None,
+            [one] => format!("{one} is typing…"),
+            [a, b] => format!("{a} and {b} are typing…"),
+            _ => "Several people are typing…".into(),
+        };
+        Some((tip, ends))
+    }
+}
+
 /// Discord's server-rail tooltip: a dark bubble with an arrow, right of the
 /// icon, shown straight away on hover (egui's own tooltips wait and follow
 /// the pointer).
@@ -332,6 +366,8 @@ struct RowExtras {
     can_edit: bool,
     /// A voice channel with a user limit: (people in it, the limit).
     users: Option<(usize, u32)>,
+    /// Room kept after the name for Rencord marks (TypingIndicator's dots).
+    marks_w: f32,
 }
 
 /// What sits at a channel row's right end, besides a mention badge.
@@ -342,24 +378,30 @@ struct RowRight {
     buttons: u8,
     /// A voice channel's "people / limit" pill.
     users: Option<(usize, u32)>,
+    /// Room kept after the name for Rencord marks.
+    marks_w: f32,
 }
 
 struct RowOut {
     resp: Response,
     invite: bool,
     edit: bool,
+    /// Where the marks go: after the name, before the mention badge, the
+    /// user count or the hover buttons.
+    marks: Rect,
 }
 
 fn channel_row_ex(ui: &mut Ui, t: &Theme, selected: bool, unread: bool, muted: bool, mentions: u32, icon_text: &str, name: &str, ex: RowExtras) -> RowOut {
     // Private channels get Discord's locked icon (# / speaker with a padlock).
     let icon_text = if ex.private { super::locked_icon(icon_text) } else { icon_text };
-    let right = RowRight { buttons: ex.can_edit as u8 + ex.can_invite as u8, users: ex.users };
-    let resp = channel_row(ui, t, selected, unread, muted, mentions, icon_text, name, right);
+    let buttons = ex.can_edit as u8 + ex.can_invite as u8;
+    let right = RowRight { buttons, users: ex.users, marks_w: ex.marks_w };
+    let (resp, marks) = channel_row(ui, t, selected, unread, muted, mentions, icon_text, name, right);
     let r = resp.rect;
     let inner = Rect::from_min_max(pos2(r.left() + 8.0, r.top() + 1.0), pos2(r.right() - 8.0, r.bottom() - 1.0));
     let (mut invite, mut edit) = (false, false);
     let hovered = ui.rect_contains_pointer(r);
-    if (hovered || selected) && (ex.can_invite || ex.can_edit) {
+    if buttons > 0 && (hovered || selected) {
         // Discord: 16 px icons, the gear 8 px in from the right, 4 px apart.
         let mut x = inner.right() - 16.0;
         for (glyph, tip, which) in [(icon::SETTINGS, "Edit Channel", 1), (icon::INVITE, "Create Invite", 0)] {
@@ -380,12 +422,13 @@ fn channel_row_ex(ui: &mut Ui, t: &Theme, selected: bool, unread: bool, muted: b
             }
         }
     }
-    RowOut { resp, invite, edit }
+    RowOut { resp, invite, edit, marks }
 }
 
 /// A channel link. `right`: what its right end shows; the name is cut with
-/// "…" before it, like Discord's.
-fn channel_row(ui: &mut Ui, t: &Theme, selected: bool, unread: bool, muted: bool, mentions: u32, icon_text: &str, name: &str, right: RowRight) -> Response {
+/// "…" before it, like Discord's. Also gives where Rencord marks go: after
+/// the name, before the badge, the user count or the hover buttons.
+fn channel_row(ui: &mut Ui, t: &Theme, selected: bool, unread: bool, muted: bool, mentions: u32, icon_text: &str, name: &str, right: RowRight) -> (Response, Rect) {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), super::dense(34.0)), Sense::click());
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     let inner = Rect::from_min_max(pos2(rect.left() + 8.0, rect.top() + 1.0), pos2(rect.right() - 8.0, rect.bottom() - 1.0));
@@ -437,7 +480,8 @@ fn channel_row(ui: &mut Ui, t: &Theme, selected: bool, unread: bool, muted: bool
         4.0
     };
     let name_x = inner.left() + 36.0;
-    let max_x = inner.right() - reserve;
+    let marks = Rect::from_min_max(pos2(inner.right() - reserve - right.marks_w, inner.top()), pos2(inner.right() - reserve, inner.bottom()));
+    let max_x = marks.left();
     let name = super::elide_text_emoji(ui, name, &font, max_x - name_x);
     super::paint_text_emoji(ui, &painter.with_clip_rect(inner.with_max_x(max_x)), pos2(name_x, inner.center().y), &name, font, fg);
     if unread && !selected && !muted {
@@ -448,7 +492,7 @@ fn channel_row(ui: &mut Ui, t: &Theme, selected: bool, unread: bool, muted: bool
     if let Some(p) = users {
         p.paint(ui.painter(), t, pos2(inner.right() - 8.0, inner.center().y));
     }
-    resp
+    (resp, marks)
 }
 
 /// Discord's user-limit pill on a voice channel: the number of people in it,
@@ -544,6 +588,7 @@ impl RustCord {
         let mut toggle_folder: Option<u64> = None;
         let mut open_dm: Option<Id> = None;
         let mut add_server = false;
+        let mut read_all = false;
         // A server icon right-clicked: Discord's server context menu.
         let mut guild_menu_at: Option<(Id, egui::Pos2)> = None;
         let mut dm_menu_at: Option<(Id, egui::Pos2)> = None;
@@ -647,9 +692,19 @@ impl RustCord {
                         clicked = Some(Some(crate::app::FAVORITES));
                     }
                 }
-                // Separator: a 32 px hairline, then 9 px to the first server.
-                let (rect, _) = ui.allocate_exact_size(vec2(72.0, 9.0), Sense::hover());
-                ui.painter().hline((rect.center().x - 16.0)..=(rect.center().x + 16.0), rect.top() + 0.5, Stroke::new(1.0_f32, t.border_subtle));
+                if self.rencord.enabled(rencord::plugins::ui_plugins::READ_ALL_ID).is_some() {
+                    // Rencord's ReadAllNotificationsButton (Vencord's): "Read All"
+                    // under Home, in the separator's place, always there like Vencord's.
+                    let (rect, resp) = ui.allocate_exact_size(vec2(72.0, 22.0), Sense::click());
+                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Mark all servers as read");
+                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Read All", crate::style::medium(12.0), if resp.hovered() { t.header_primary } else { t.text_muted });
+                    read_all |= resp.clicked();
+                    ui.add_space(4.0);
+                } else {
+                    // Separator: a 32 px hairline, then 9 px to the first server.
+                    let (rect, _) = ui.allocate_exact_size(vec2(72.0, 9.0), Sense::hover());
+                    ui.painter().hline((rect.center().x - 16.0)..=(rect.center().x + 16.0), rect.top() + 0.5, Stroke::new(1.0_f32, t.border_subtle));
+                }
 
                 // Icons at the size they're drawn (40 px squircles): sharp, like Discord's.
                 let icon_px = super::cdn_size(40.0 * ui.ctx().pixels_per_point());
@@ -855,6 +910,10 @@ impl RustCord {
         }
         if add_server {
             self.open_add_server();
+        }
+        if read_all {
+            let guilds: Vec<Id> = self.store.guilds.keys().copied().filter(|g| self.store.guild_unread(*g)).collect();
+            self.mark_guilds_read(&guilds);
         }
     }
 
@@ -1205,7 +1264,7 @@ impl RustCord {
             let unread = this.store.is_unread(f.id);
             let muted = this.store.muted_channels.contains(&f.id);
             let guild = c.guild_id.and_then(|g| this.store.guilds.get(&g)).map(|g| g.guild.name.clone()).unwrap_or_default();
-            if channel_row(ui, t, selected, unread, muted, this.store.mentions(f.id), glyph, &name, RowRight::default()).on_hover_text(guild).clicked() {
+            if channel_row(ui, t, selected, unread, muted, this.store.mentions(f.id), glyph, &name, RowRight::default()).0.on_hover_text(guild).clicked() {
                 *select = Some(f.id);
             }
         };
@@ -1515,11 +1574,13 @@ impl RustCord {
                         .filter(|c| channel_kind::is_voice(c.kind) && (1..10_000).contains(&c.user_limit))
                         .filter(|c| self.store.channel_perms(c).is_none_or(|p| p & CONNECT != 0))
                         .map(|c| (self.store.voice.get(id).map_or(0, Vec::len), c.user_limit));
+                    let typing = if channel_kind::is_voice(*kind) { None } else { self.typing_indicator(*id, selected, muted) };
                     let ex = RowExtras {
                         private: ch.is_some_and(|c| self.store.is_private(c)),
                         can_invite,
                         can_edit: can_manage,
                         users,
+                        marks_w: if typing.is_some() { 22.0 } else { 0.0 },
                     };
                     let mut out = channel_row_ex(ui, t, selected, unread, muted, mentions, glyph, name, ex);
                     if can_manage {
@@ -1543,6 +1604,16 @@ impl RustCord {
                         join_voice = Some(*id);
                     } else if out.resp.clicked() {
                         select = Some(*id);
+                    }
+                    // Rencord's TypingIndicator (Vencord's): dots after the name while
+                    // someone types here, who in the tooltip.
+                    if let Some((tip, ends)) = typing {
+                        let c = out.marks.center();
+                        for k in -1..=1 {
+                            ui.painter().circle_filled(pos2(c.x + k as f32 * 6.0, c.y), 2.2, t.interactive_normal);
+                        }
+                        ui.interact(out.marks, egui::Id::new(("typing_dots", id.0)), Sense::hover()).on_hover_text(tip);
+                        ui.ctx().request_repaint_after(ends);
                     }
                     // Who's in this voice channel: avatar, server nickname,
                     // and Discord's mute / deafen / LIVE / camera marks.
