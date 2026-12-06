@@ -20,6 +20,12 @@ const PING_HISTORY: usize = 60;
 const GRAPH_WINDOW: Duration = Duration::from_secs(300);
 /// Discord's "connected" green (also the speaking ring).
 pub const VOICE_GREEN: Color32 = Color32::from_rgb(0x23, 0xa5, 0x5a);
+/// The Voice Connected box over the account row, as Discord's (.container_9U6LUN
+/// with enlarged targets): 6 px on top, the status and channel lines, a gap,
+/// the 32 px call buttons, then 12 px down to the separator.
+pub const VOICE_PANEL_H: f32 = 6.0 + 44.0 + 7.0 + 32.0 + 12.0;
+/// The line Rencord's CallTimer adds under the channel in the Voice Connected panel.
+pub const CALL_TIMER_LINE: f32 = 16.0;
 const VOICE_YELLOW: Color32 = Color32::from_rgb(0xf0, 0xb2, 0x32);
 const VOICE_RED: Color32 = Color32::from_rgb(0xf2, 0x3f, 0x43);
 /// Segoe Fluent Icons used by the voice UI.
@@ -552,10 +558,37 @@ impl RustCord {
     /// call sounds going: "ringing" while someone calls you, "calling" while you wait alone
     /// in a call that still rings somebody. Cheap; runs every frame.
     pub fn calls_tick(&mut self) {
-        // Developer aid for screenshots: RUSTCORD_DEV_CALL=incoming | outgoing pretends
-        // the open DM has a call that rings you / the other person. Nothing is sent.
+        // Developer aid for screenshots: RUSTCORD_DEV_CALL=connected shows the Voice
+        // Connected panel as if you were in a call in the open channel; incoming |
+        // outgoing pretends the open DM has a call that rings you / the other person.
+        // Nothing is sent, and joins stay blocked.
+        if let (Ok("connected"), None, Some(channel)) = (crate::diagnostics::dev_var("RUSTCORD_DEV_CALL").as_deref(), self.voice.as_ref(), self.current_channel) {
+            let now = Instant::now();
+            self.voice = Some(VoiceSession {
+                guild: self.current_guild,
+                channel,
+                gen: next_gen(),
+                joined_at: now,
+                attempt: 0,
+                rejoin: None,
+                leave_pending: false,
+                up_since: Some(now),
+                session_id: None,
+                server: None,
+                started: true,
+                connected: true,
+                ping: Some(30),
+                speaking: HashSet::new(),
+                pings: VecDeque::new(),
+                stats_open: false,
+                connected_at: Some(now),
+                phase: "",
+                gateway_session: None,
+                bitrate_sent: None,
+            });
+        }
         if let (Ok(kind), Some(channel), Some(me)) = (crate::diagnostics::dev_var("RUSTCORD_DEV_CALL"), self.current_channel.filter(|_| self.current_guild.is_none()), self.store.me_id()) {
-            if !self.calls.contains_key(&channel) && !self.dismissed_calls.contains(&channel) {
+            if kind != "connected" && !self.calls.contains_key(&channel) && !self.dismissed_calls.contains(&channel) {
                 let other = self.store.channels.get(&channel).and_then(|c| c.recipients.first().map(|u| u.id));
                 let ringing = if kind == "incoming" { vec![me] } else { other.into_iter().collect() };
                 self.calls.insert(channel, DmCall { ringing });
@@ -750,6 +783,9 @@ impl RustCord {
         self.camera_when_connected = None;
         self.end_streams();
         let Some(v) = self.voice.take() else { return };
+        if crate::diagnostics::dev_var_os("RUSTCORD_DEV_CALL").is_some() {
+            return;
+        }
         log::info!("voice: leaving channel {}", v.channel);
         self.voice_cue(crate::audio::Cue::Leave);
         self.backend.send(Command::VoiceDisconnect);
@@ -1083,11 +1119,20 @@ impl RustCord {
         self.voice.as_ref().is_some_and(|v| v.speaking.contains(&user.0))
     }
 
+    /// When Rencord's CallTimer counts from: the call's connection, while
+    /// it's up and the plugin is on (the panel is a line taller then).
+    pub fn call_timer_since(&self) -> Option<Instant> {
+        self.rencord.enabled(rencord::plugins::ui_plugins::CALL_TIMER_ID)?;
+        self.voice.as_ref().filter(|v| v.connected)?.connected_at
+    }
+
     /// Discord's "Voice Connected" box: status (hover for the ping, click for
     /// the connection stats), channel / server (click for the call view),
     /// voice isolation and disconnect. Returns true if it drew something.
+    /// The rows stack with no gaps of their own: [`VOICE_PANEL_H`] adds them up.
     pub fn voice_panel(&mut self, ui: &mut Ui, t: &Theme) -> bool {
         let Some(v) = self.voice.as_ref() else { return false };
+        ui.spacing_mut().item_spacing.y = 0.0;
         let (connected, ping, stats_open) = (v.connected, v.ping, v.stats_open);
         let rejoining = v.rejoin.is_some() || v.attempt > 0 && !connected;
         let channel = self.store.channels.get(&v.channel).map(crate::store::Store::channel_label).unwrap_or_default();
@@ -1118,10 +1163,9 @@ impl RustCord {
         ui.painter().text(pos2(status.left() + 24.0, status.center().y), Align2::LEFT_CENTER, label, bold, color);
         // Rencord's CallTimer (Vencord's): how long you've been in the call,
         // on a line of its own under the channel.
-        let call_time = match (self.rencord.enabled(rencord::plugins::ui_plugins::CALL_TIMER_ID), v.connected_at.filter(|_| connected)) {
-            (Some(p), Some(at)) => Some(rencord::plugins::ui_plugins::call_time(at.elapsed().as_secs(), p.settings.text("format") == "human")),
-            _ => None,
-        };
+        let call_time = self.call_timer_since().zip(self.rencord.enabled(rencord::plugins::ui_plugins::CALL_TIMER_ID)).map(|(at, p)| {
+            rencord::plugins::ui_plugins::call_time(at.elapsed().as_secs(), p.settings.text("format") == "human")
+        });
         let tip = match ping {
             Some(ms) => format!("{ms} ms"),
             None => "Measuring ping…".into(),
@@ -1165,13 +1209,13 @@ impl RustCord {
             return true;
         }
         if let Some(time) = call_time {
-            let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::hover());
+            let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), CALL_TIMER_LINE), Sense::hover());
             ui.painter().text(pos2(row.left() + 6.0, row.center().y), Align2::LEFT_CENTER, format!("Connected for {time}"), FontId::monospace(12.0), t.text_muted);
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         }
         // Discord's row of call buttons under it: camera, Share Your Screen and the
         // Soundboard (Activities aren't in RustCord, so they aren't shown).
-        ui.add_space(4.0);
+        ui.add_space(7.0);
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
         let w = (row.width() - 16.0) / 3.0;
         let cam = Rect::from_min_size(row.min, vec2(w, 32.0));
