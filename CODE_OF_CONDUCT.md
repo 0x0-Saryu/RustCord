@@ -34,15 +34,15 @@ discussions and releases, and any other place where someone speaks for RustCord.
 
 ## Reporting
 
-If someone breaks this code, open the **⋯** menu on their comment, issue or pull request and
-choose **Report content**. **Report to repository admins** reaches the maintainer; **Report
-abuse** goes to GitHub's staff and is the right choice for threats, spam or anything illegal.
+The maintainer reads the project's issues and pull requests and steps in when this code is
+broken. You can also report a comment, issue or pull request to GitHub's staff: open its **⋯**
+menu and choose **Report content**. GitHub acts on harassment, threats, spam and anything
+illegal, and the person you report isn't told who reported them.
 
-The person you report isn't told who reported them. Security problems go through the private
-form in [SECURITY.md](SECURITY.md) instead.
+Security problems go through the private form in [SECURITY.md](SECURITY.md) instead.
 
 ## What happens next
 
-The maintainer looks at every report and responds in proportion to what happened: a reminder of
-this code, an edited or hidden comment, a locked thread, or a temporary or permanent block from
-the project. Repeated or serious harm can lead straight to a block.
+The maintainer responds in proportion to what happened: a reminder of this code, an edited or
+hidden comment, a locked thread, or a temporary or permanent block from the project. Repeated or
+serious harm can lead straight to a block.
