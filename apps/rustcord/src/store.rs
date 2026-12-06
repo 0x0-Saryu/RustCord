@@ -364,6 +364,8 @@ impl Store {
         self.guilds.clear();
         self.channels.clear();
         self.my_roles.clear();
+        // Before the servers: their threads carry your membership (`member`).
+        self.joined_threads.clear();
 
         let merged = d["merged_members"].as_array();
         if let Some(guilds) = d["guilds"].as_array() {
@@ -418,7 +420,6 @@ impl Store {
         self.muted_guilds.clear();
         self.muted_channels.clear();
         self.channel_mute_until.clear();
-        self.joined_threads.clear();
         self.pinned_dms.clear();
         self.dm_flags.clear();
         for s in entries(&d["user_guild_settings"]) {
@@ -2053,6 +2054,36 @@ mod tests {
         assert_eq!(rows(&store, gid), ["general", "  older (last)", "help"]);
         store.thread_list_sync(&json!({ "guild_id": "500", "threads": [{ "id": "24", "type": 11, "name": "synced", "parent_id": "12" }], "members": [{ "id": "24", "user_id": "7" }] }));
         assert_eq!(rows(&store, gid), ["general", "  older (last)", "help", "  synced (last)"]);
+    }
+
+    /// READY's threads say which ones you're in (`member`), as Discord's
+    /// JoinedThreadsStore reads them on CONNECTION_OPEN; the rest of READY
+    /// (server settings included) mustn't drop them, and the next READY
+    /// starts over.
+    #[test]
+    fn threads_you_are_in_from_ready_stay_listed() {
+        let ready = |member: bool| {
+            let mut joined = json!({ "id": "20", "type": 11, "name": "added by a bot", "parent_id": "11" });
+            if member {
+                joined["member"] = json!({ "flags": 1, "muted": false, "join_timestamp": "2026-12-06T05:00:00+00:00" });
+            }
+            json!({
+                "user": { "id": "1", "username": "me" },
+                "guilds": [{
+                    "id": "500", "properties": { "name": "S" }, "roles": [],
+                    "channels": [{ "id": "11", "type": 0, "name": "general", "position": 0 }],
+                    "threads": [joined, { "id": "21", "type": 11, "name": "not yours", "parent_id": "11" }],
+                }],
+                "user_guild_settings": { "version": 1, "partial": false, "entries": [{ "guild_id": "500", "muted": false }] },
+            })
+        };
+        let mut store = Store::default();
+        store.load_ready(&ready(true));
+        assert!(store.joined_threads.contains(&Id(20)) && !store.joined_threads.contains(&Id(21)));
+        assert_eq!(rows(&store, Id(500)), ["general", "  added by a bot (last)"]);
+        store.load_ready(&ready(false));
+        assert!(store.joined_threads.is_empty(), "a new READY replaces the old memberships");
+        assert_eq!(rows(&store, Id(500)), ["general"]);
     }
 
     /// Discord's crown rule: the owner has it unless a role with
