@@ -2211,28 +2211,34 @@ impl RustCord {
                     actions.push(UiAction::AudioMute);
                 }
 
-                // Seek bar.
+                // Seek bar. click or drag, the knob follows the pointer while dragging and the seek happens on release
                 let rail = Rect::from_min_max(
                     pos2(play.right() + 18.0 + tw, bar.center().y - 3.0),
                     pos2(vol.left() - 10.0, bar.center().y + 3.0),
                 );
                 if rail.width() > 20.0 {
                     let sr = ui.interact(rail.expand2(vec2(0.0, 8.0)), egui::Id::new(("audio_seek", &a.url)), Sense::click_and_drag());
+                    let at = |x: f32| ((x - rail.left()) / rail.width()).clamp(0.0, 1.0);
                     let frac = match st.duration {
                         Some(d) if d.as_secs_f32() > 0.0 => (st.position.as_secs_f32() / d.as_secs_f32()).clamp(0.0, 1.0),
                         _ => 0.0,
                     };
+                    let shown = match sr.interact_pointer_pos().filter(|_| sr.dragged()) {
+                        Some(p) => at(p.x),
+                        None => frac,
+                    };
                     ui.painter().rect_filled(rail, 3.0, crate::style::rgba(255, 255, 255, 77));
-                    let filled = Rect::from_min_max(rail.min, pos2(rail.left() + rail.width() * frac, rail.max.y));
+                    let filled = Rect::from_min_max(rail.min, pos2(rail.left() + rail.width() * shown, rail.max.y));
                     ui.painter().rect_filled(filled, 3.0, t.accent);
                     if sr.hovered() || sr.dragged() {
                         ui.painter().circle_filled(pos2(filled.right(), rail.center().y), 6.0, Color32::WHITE);
                     }
                     if sr.clicked() || sr.drag_stopped() {
-                        if let Some(p) = sr.interact_pointer_pos() {
-                            actions.push(UiAction::AudioSeek(a.url.clone(), (p.x - rail.left()) / rail.width()));
+                        if let Some(p) = sr.interact_pointer_pos().or_else(|| ui.input(|i| i.pointer.latest_pos())) {
+                            actions.push(UiAction::AudioSeek(a.url.clone(), at(p.x)));
                         }
                     }
+                    sr.on_hover_cursor(CursorIcon::PointingHand);
                 }
             });
     }
