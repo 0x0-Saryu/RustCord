@@ -1508,13 +1508,20 @@ impl RustCord {
             Event::SendCaptcha { msg, challenge } => {
                 log::info!("captcha: Discord wants one for a message to {}", msg.channel_id);
                 // One at a time: a second challenged message fails like before.
-                if let Some(old) = self.captcha.replace(CaptchaPrompt { msg: *msg, friend: None, friend_stranger: false, server: None, challenge, view: None, rect: None, error: None }) {
+                if let Some(old) = self.captcha.replace(CaptchaPrompt { msg: *msg, friend: None, friend_stranger: false, friend_name: None, server: None, challenge, view: None, rect: None, error: None }) {
                     self.send_failed(old.msg.channel_id, &old.msg.nonce);
                 }
             }
             Event::FriendCaptcha { user, challenge, stranger } => {
                 log::info!("captcha: Discord wants one for a friend request to {user}");
-                if let Some(old) = self.captcha.replace(CaptchaPrompt { msg: Default::default(), friend: Some(user), friend_stranger: stranger, server: None, challenge, view: None, rect: None, error: None }) {
+                if let Some(old) = self.captcha.replace(CaptchaPrompt { msg: Default::default(), friend: Some(user), friend_stranger: stranger, friend_name: None, server: None, challenge, view: None, rect: None, error: None }) {
+                    self.send_failed(old.msg.channel_id, &old.msg.nonce);
+                }
+            }
+            Event::FriendRequestCaptcha { name, challenge } => {
+                log::info!("captcha: Discord wants one for a friend request by username");
+                let prompt = CaptchaPrompt { msg: Default::default(), friend: None, friend_stranger: false, friend_name: Some(name), server: None, challenge, view: None, rect: None, error: None };
+                if let Some(old) = self.captcha.replace(prompt) {
                     self.send_failed(old.msg.channel_id, &old.msg.nonce);
                 }
             }
@@ -2441,7 +2448,7 @@ impl RustCord {
             // puzzle); nothing is sent to Discord.
             "captcha" => {
                 let challenge = crate::captcha_view::Challenge { sitekey: "10000000-ffff-ffff-ffff-000000000001".into(), rqdata: None, rqtoken: None, session_id: None };
-                self.captcha = Some(CaptchaPrompt { msg: Default::default(), friend: None, friend_stranger: false, server: None, challenge, view: None, rect: None, error: None });
+                self.captcha = Some(CaptchaPrompt { msg: Default::default(), friend: None, friend_stranger: false, friend_name: None, server: None, challenge, view: None, rect: None, error: None });
                 return;
             }
             "favorites" => {
@@ -3693,6 +3700,8 @@ pub struct CaptchaPrompt {
     pub friend: Option<Id>,
     /// That friend request was a stranger's, confirmed in "Accept friend request?".
     pub friend_stranger: bool,
+    /// Set when the challenge was for a friend request by username (Add Friend).
+    pub friend_name: Option<String>,
     /// Set when the challenge was for creating or joining a server.
     pub server: Option<crate::features::AddServerRequest>,
     pub challenge: crate::captcha_view::Challenge,
@@ -3794,6 +3803,10 @@ impl RustCord {
             let answer = discord::model::CaptchaAnswer { key, rqtoken: prompt.challenge.rqtoken.clone(), session_id: prompt.challenge.session_id.clone() };
             if let Some(request) = prompt.server.take() {
                 self.backend.send(Command::AddServer { request, captcha: Some(answer) });
+                return;
+            }
+            if let Some(name) = prompt.friend_name.take() {
+                self.backend.send(Command::SendFriendRequest { name, captcha: Some(answer) });
                 return;
             }
             match prompt.friend {
