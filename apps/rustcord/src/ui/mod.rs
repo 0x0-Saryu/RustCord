@@ -19,6 +19,7 @@ mod login;
 mod members;
 mod mentions;
 pub mod search;
+pub mod select;
 pub mod motion;
 mod popups;
 pub mod process_viewer;
