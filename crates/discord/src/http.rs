@@ -1243,6 +1243,62 @@ impl Http {
         self.request(Method::POST, "/auth/logout", Some(json!({ "provider": null, "voip_provider": null }))).await?;
         Ok(())
     }
+
+    /// Sign in with email/phone and password (for platforms without an
+    /// embedded login webview). Returns either a token or an MFA ticket.
+    pub async fn login_password(&self, login: &str, password: &str) -> Result<LoginOutcome> {
+        let v = self
+            .request(
+                Method::POST,
+                "/auth/login",
+                Some(json!({
+                    "login": login,
+                    "password": password,
+                    "undelete": false,
+                    "login_source": null,
+                    "gift_code_sku_id": null,
+                })),
+            )
+            .await?;
+        if let Some(token) = v["token"].as_str().filter(|s| !s.is_empty()) {
+            return Ok(LoginOutcome::Token(token.to_string()));
+        }
+        if let Some(ticket) = v["ticket"].as_str().filter(|s| !s.is_empty()) {
+            return Ok(LoginOutcome::Mfa {
+                ticket: ticket.to_string(),
+                totp: v["totp"].as_bool().unwrap_or(false),
+                sms: v["sms"].as_bool().unwrap_or(false),
+            });
+        }
+        anyhow::bail!("Discord returned an unexpected login response")
+    }
+
+    /// Complete two-factor authentication with a 6-digit TOTP (or backup) code.
+    pub async fn login_mfa_totp(&self, ticket: &str, code: &str) -> Result<String> {
+        let v = self
+            .request(
+                Method::POST,
+                "/auth/mfa/totp",
+                Some(json!({
+                    "code": code,
+                    "ticket": ticket,
+                    "login_source": null,
+                    "gift_code_sku_id": null,
+                })),
+            )
+            .await?;
+        v["token"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .ok_or_else(|| anyhow::anyhow!("Discord did not return a token"))
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum LoginOutcome {
+    Token(String),
+    Mfa { ticket: String, totp: bool, sms: bool },
 }
 
 #[cfg(test)]

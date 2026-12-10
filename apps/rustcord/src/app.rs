@@ -39,8 +39,17 @@ pub struct LoginState {
     pub open_error: Option<String>,
     /// Where the login page goes: under the title bar and the notice bar.
     pub webview_rect: Option<egui::Rect>,
-    /// Fallback token input when the embedded login webview is unavailable.
+    /// Fallback email/password, 2FA, and token inputs when the embedded login
+    /// webview is unavailable (e.g. Android).
+    pub email_input: String,
+    pub password_input: String,
+    pub mfa_ticket: Option<(String, bool, bool)>,
+    pub mfa_code_input: String,
     pub token_input: String,
+    pub show_token_login: bool,
+    pub login_busy: bool,
+    pub login_error: Option<String>,
+    pub login_rx: Option<std::sync::mpsc::Receiver<Result<discord::http::LoginOutcome, String>>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -915,6 +924,38 @@ impl RustCord {
         }
         log::info!("login: connecting");
         self.start_session(account, token);
+    }
+
+    pub fn start_password_login(&mut self, email: String, password: String) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.login.login_busy = true;
+        self.login.login_error = None;
+        self.login.login_rx = Some(rx);
+        let ctx = self.ctx.clone();
+        let _ = std::thread::Builder::new().name("rustcord-login".into()).spawn(move || {
+            let res = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                Ok(rt) => rt.block_on(discord::Http::new(None).login_password(&email, &password)).map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            let _ = tx.send(res);
+            ctx.request_repaint();
+        });
+    }
+
+    pub fn start_mfa_login(&mut self, ticket: String, code: String) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.login.login_busy = true;
+        self.login.login_error = None;
+        self.login.login_rx = Some(rx);
+        let ctx = self.ctx.clone();
+        let _ = std::thread::Builder::new().name("rustcord-login-mfa".into()).spawn(move || {
+            let res = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                Ok(rt) => rt.block_on(discord::Http::new(None).login_mfa_totp(&ticket, &code)).map(discord::http::LoginOutcome::Token).map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            let _ = tx.send(res);
+            ctx.request_repaint();
+        });
     }
 
     /// Save a login as the active account, and say so when the system won't
