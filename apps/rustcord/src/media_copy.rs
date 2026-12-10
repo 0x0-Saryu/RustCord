@@ -62,6 +62,7 @@ pub fn poll(ctx: &egui::Context) -> Vec<(String, bool)> {
 
 /// The picture (an animation's first frame) onto the clipboard, as pixels:
 /// what Discord's "Copy Image" leaves there.
+#[cfg(not(target_os = "android"))]
 fn copy(bytes: &[u8]) -> Result<(), String> {
     let img = crate::net_images::decode_limited(bytes).map_err(|e| e.to_string())?.into_rgba8();
     let (width, height) = (img.width() as usize, img.height() as usize);
@@ -69,9 +70,14 @@ fn copy(bytes: &[u8]) -> Result<(), String> {
     cb.set_image(arboard::ImageData { width, height, bytes: img.into_raw().into() }).map_err(|e| e.to_string())
 }
 
+#[cfg(target_os = "android")]
+fn copy(_bytes: &[u8]) -> Result<(), String> {
+    Err("Image clipboard copy is not supported on Android yet.".into())
+}
+
 /// The file as Discord sent it, wherever the save dialog says (None: cancelled).
 fn save(uri: &str, bytes: &[u8]) -> Option<(String, bool)> {
-    let path = rfd::FileDialog::new().set_title(crate::i18n::tr("Save Image")).set_file_name(file_name(uri, bytes)).save_file()?;
+    let path = crate::file_dialog::FileDialog::new().set_title(crate::i18n::tr("Save Image")).set_file_name(file_name(uri, bytes)).save_file()?;
     Some(match std::fs::write(&path, bytes) {
         Ok(()) => (crate::i18n::tr("Image saved.").to_string(), false),
         Err(e) => (crate::i18n::trf("Couldn't save that image: {e}", &[("e", &e)]), true),

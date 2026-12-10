@@ -8,11 +8,16 @@
 //! carrying a random per-session prefix.
 
 use eframe::egui;
+#[cfg(not(target_os = "android"))]
 use std::sync::mpsc::{sync_channel, Receiver};
+#[cfg(not(target_os = "android"))]
 use wry::dpi::{PhysicalPosition, PhysicalSize};
+#[cfg(not(target_os = "android"))]
 use wry::raw_window_handle::HasWindowHandle;
+#[cfg(not(target_os = "android"))]
 use wry::{WebView, WebViewBuilder};
 
+#[cfg(not(target_os = "android"))]
 pub struct LoginView {
     view: WebView,
     tokens: Receiver<String>,
@@ -21,6 +26,9 @@ pub struct LoginView {
     /// Links on the page that lead away from Discord: for the browser.
     links: Receiver<String>,
 }
+
+#[cfg(target_os = "android")]
+pub struct LoginView;
 
 fn https_host(value: &str) -> Option<String> {
     let url = url::Url::parse(value).ok()?;
@@ -49,6 +57,7 @@ pub fn short(url: &str) -> String {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn bounds(rect: egui::Rect, pixels_per_point: f32) -> wry::Rect {
     wry::Rect {
         position: PhysicalPosition::new((rect.left() * pixels_per_point) as i32, (rect.top() * pixels_per_point) as i32).into(),
@@ -56,6 +65,7 @@ fn bounds(rect: egui::Rect, pixels_per_point: f32) -> wry::Rect {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 impl LoginView {
     /// `background` shows until the page draws (no white flash). Anything the
     /// page sends wakes `ctx`, so a login is picked up at once.
@@ -151,6 +161,19 @@ impl LoginView {
     pub fn set_bounds(&self, rect: egui::Rect, pixels_per_point: f32) {
         let _ = self.view.set_bounds(bounds(rect, pixels_per_point));
     }
+}
+
+#[cfg(target_os = "android")]
+impl LoginView {
+    pub fn open<W>(_parent: &W, _ctx: &egui::Context, _rect: egui::Rect, _pixels_per_point: f32, _background: egui::Color32) -> Result<Self, String> {
+        Err("Embedded web login is not supported on Android yet; please sign in with a token.".into())
+    }
+
+    pub fn retire(&self) {}
+    pub fn token(&self) -> Option<String> { None }
+    pub fn note(&self) -> Option<String> { None }
+    pub fn links(&self) -> Vec<String> { Vec::new() }
+    pub fn set_bounds(&self, _rect: egui::Rect, _pixels_per_point: f32) {}
 }
 
 #[cfg(test)]

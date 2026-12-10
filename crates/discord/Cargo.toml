@@ -14,12 +14,21 @@ log = "0.4"
 rand = "0.8"
 # native-tls-alpn: offer HTTP/2 when connecting, so Discord's API is spoken
 # over HTTP/2 as a browser speaks it (without it, only HTTP/1.1).
-reqwest = { version = "0.12", features = ["json", "multipart", "stream", "native-tls-alpn"] }
+# On Android, rustls is used instead of native-tls/OpenSSL.
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "stream", "charset", "http2"] }
 # Upload bodies read from disk while they are sent.
 bytes = "1.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tokio = { version = "1", features = ["rt", "macros", "time", "sync", "fs", "io-util"] }
-tokio-tungstenite = { version = "0.24", features = ["native-tls"] }
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "handshake"] }
 # Gateway zlib-stream: READY for a big account is several times smaller.
 flate2 = "1"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["default-tls", "macos-system-configuration", "native-tls-alpn"] }
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["native-tls"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["rustls-tls-webpki-roots"] }

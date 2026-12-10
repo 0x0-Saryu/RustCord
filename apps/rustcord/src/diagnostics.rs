@@ -244,16 +244,22 @@ pub fn close_other_instances() {
 /// The allocator's own view of memory, for the perf log: what is committed
 /// now and at its peak.
 pub fn heap_summary() -> String {
-    let (mut rss, mut peak_rss, mut commit, mut peak_commit) = (0usize, 0usize, 0usize, 0usize);
-    let (mut a, mut b, mut c, mut d) = (0usize, 0usize, 0usize, 0usize);
-    unsafe { libmimalloc_sys::mi_process_info(&mut a, &mut b, &mut c, &mut rss, &mut peak_rss, &mut commit, &mut peak_commit, &mut d) };
-    let mb = |v: usize| v as f64 / (1024.0 * 1024.0);
-    format!("process: rss {:.0} MB (peak {:.0}), commit {:.0} MB (peak {:.0})", mb(rss), mb(peak_rss), mb(commit), mb(peak_commit))
+    #[cfg(not(target_os = "android"))]
+    {
+        let (mut rss, mut peak_rss, mut commit, mut peak_commit) = (0usize, 0usize, 0usize, 0usize);
+        let (mut a, mut b, mut c, mut d) = (0usize, 0usize, 0usize, 0usize);
+        unsafe { libmimalloc_sys::mi_process_info(&mut a, &mut b, &mut c, &mut rss, &mut peak_rss, &mut commit, &mut peak_commit, &mut d) };
+        let mb = |v: usize| v as f64 / (1024.0 * 1024.0);
+        return format!("process: rss {:.0} MB (peak {:.0}), commit {:.0} MB (peak {:.0})", mb(rss), mb(peak_rss), mb(commit), mb(peak_commit));
+    }
+    #[cfg(target_os = "android")]
+    "process: system allocator".to_string()
 }
 
 /// Hand memory the allocator is holding but not using back to the system.
 /// Cheap when there is nothing to return; called while the app is idle.
 pub fn release_unused_memory() {
+    #[cfg(not(target_os = "android"))]
     unsafe { libmimalloc_sys::mi_collect(true) };
     // On Linux the C libraries (GTK, the graphics driver, fontconfig) allocate
     // with glibc's malloc, which keeps what they free for reuse rather than
@@ -515,6 +521,7 @@ pub mod idle {
                 // thread next calls into the allocator; a window with nothing
                 // to do may not for a long time. This is that call, and costs
                 // next to nothing when there is nothing to hand back.
+                #[cfg(not(target_os = "android"))]
                 unsafe { libmimalloc_sys::mi_collect(false) };
                 #[cfg(windows)]
                 if !IN_CALL.load(Relaxed) {
@@ -898,6 +905,7 @@ pub fn release_this_threads_memory() {
         let round = RELEASE_ROUND.load(std::sync::atomic::Ordering::Relaxed);
         if since(full, 15) || round != seen {
             last.set((Some(now), Some(now), round));
+            #[cfg(not(target_os = "android"))]
             unsafe { libmimalloc_sys::mi_collect(true) };
         } else if since(tidy, 1) {
             last.set((full, Some(now), seen));
@@ -924,6 +932,7 @@ pub fn release_everywhere() {
 /// emptied go back to the allocator now, and leave RAM a moment later,
 /// rather than at the next full release up to 15 seconds away.
 pub fn tidy_this_thread() {
+    #[cfg(not(target_os = "android"))]
     unsafe { libmimalloc_sys::mi_collect(false) };
 }
 
@@ -940,11 +949,14 @@ pub fn tidy_this_thread() {
 ///   (A delay of 100 ms kept most of that; none costs no measurable
 ///   processor time.)
 pub fn tune_allocator() {
-    // mimalloc v3 option numbers (mimalloc.h `mi_option_e`).
-    const PURGE_DELAY: i32 = 15;
-    const PAGE_COMMIT_ON_DEMAND: i32 = 40;
-    unsafe {
-        libmimalloc_sys::mi_option_set(PAGE_COMMIT_ON_DEMAND as _, 1);
-        libmimalloc_sys::mi_option_set(PURGE_DELAY as _, 0);
+    #[cfg(not(target_os = "android"))]
+    {
+        // mimalloc v3 option numbers (mimalloc.h `mi_option_e`).
+        const PURGE_DELAY: i32 = 15;
+        const PAGE_COMMIT_ON_DEMAND: i32 = 40;
+        unsafe {
+            libmimalloc_sys::mi_option_set(PAGE_COMMIT_ON_DEMAND as _, 1);
+            libmimalloc_sys::mi_option_set(PURGE_DELAY as _, 0);
+        }
     }
 }

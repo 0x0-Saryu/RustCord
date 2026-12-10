@@ -6,6 +6,15 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[lib]
+name = "rustcord"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "rustcord"
+path = "src/main.rs"
+
 [dependencies]
 discord = { path = "../../crates/discord" }
 rencord = { path = "../../crates/rencord" }
@@ -18,7 +27,8 @@ eframe = "0.29"
 egui_extras = { version = "0.29", features = ["image", "file", "gif", "svg", "datepicker"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 # Pasting pictures and files into the message box (egui only pastes text).
-arboard = { version = "3.7", default-features = false, features = ["image-data"] }
+# Desktop-only crates (clipboard, keyring, mimalloc, file dialogs, webview)
+# are under `[target.'cfg(not(target_os = "android"))'.dependencies]`.
 env_logger = "0.11"
 # READY snapshot cache (zlib) and memory-mapped system fonts.
 flate2 = "1"
@@ -26,15 +36,8 @@ memmap2 = "0.9"
 # The names of installed fonts, for the font a theme asks for (already in the
 # graph through ab_glyph).
 ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
-# The saved login: Windows Credential Manager, the macOS Keychain, and on Linux
-# the desktop's keyring (Secret Service: GNOME Keyring, KWallet), which survives
-# a restart, unlike the kernel keyring alone.
-keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native-sync-persistent", "crypto-rust"] }
 log = "0.4"
-mimalloc = { version = "0.1", default-features = false }
-# mi_collect / statistics (handing freed memory back to Windows when idle).
-libmimalloc-sys = { version = "0.1", features = ["extended"] }
-reqwest = "0.12"
+reqwest = { version = "0.12", default-features = false, features = ["charset", "http2"] }
 rand = "0.8"
 base64 = "0.22"
 # Discord's blurred picture previews (ThumbHash), shown while pictures load.
@@ -44,9 +47,7 @@ thumbhash = "0.1"
 bytemuck = { version = "1", features = ["extern_crate_alloc"] }
 # Animation frames kept compressed (each one as its change from the last).
 lz4_flex = { version = "0.11", default-features = false, features = ["safe-encode", "safe-decode"] }
-rfd = "0.15"
 url = "2"
-wry = "=0.57.0"
 rodio = { version = "0.23", default-features = false, features = ["playback", "symphonia-all"] }
 serde = "1"
 serde_json = "1"
@@ -55,6 +56,43 @@ tiny-skia = "0.11"
 # RustCord user registry keys (hashed Discord IDs, see src/registry.rs).
 sha2 = "0.10"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+arboard = { version = "3.7", default-features = false, features = ["image-data"] }
+# The saved login: Windows Credential Manager, the macOS Keychain, and on Linux
+# the desktop's keyring (Secret Service: GNOME Keyring, KWallet), which survives
+# a restart, unlike the kernel keyring alone.
+keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native-sync-persistent", "crypto-rust"] }
+mimalloc = { version = "0.1", default-features = false }
+# mi_collect / statistics (handing freed memory back to Windows when idle).
+libmimalloc-sys = { version = "0.1", features = ["extended"] }
+reqwest = { version = "0.12", default-features = false, features = ["default-tls", "macos-system-configuration"] }
+rfd = "0.15"
+wry = "=0.57.0"
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.29", features = ["android-native-activity"] }
+libc = "0.2"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
+winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
+
+[package.metadata.android]
+package = "dev.rustcord.app"
+apk_label = "RustCord"
+target_sdk_version = 34
+min_sdk_version = 24
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.ACCESS_NETWORK_STATE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.RECORD_AUDIO"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.MODIFY_AUDIO_SETTINGS"
 
 [features]
 # Developer aid: track who owns the heap (see src/memprof.rs).

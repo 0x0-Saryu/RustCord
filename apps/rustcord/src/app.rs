@@ -4208,16 +4208,19 @@ impl eframe::App for RustCord {
         crate::emoji::pump_text_emoji(ctx);
         if !self.corners_rounded {
             self.corners_rounded = true;
-            use wry::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-            if let Ok(h) = frame.window_handle() {
-                if let RawWindowHandle::Win32(w) = h.as_raw() {
-                    self.hwnd = w.hwnd.get();
-                    crate::tray::round_corners(w.hwnd.get());
-                    crate::tray::set_window_icons(w.hwnd.get());
-                    // Where it was last closed. Still hidden: eframe shows
-                    // the window once this first frame is drawn.
-                    if let Some(place) = &self.window_place {
-                        crate::window_place::apply(self.hwnd, place);
+            #[cfg(windows)]
+            {
+                use wry::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                if let Ok(h) = frame.window_handle() {
+                    if let RawWindowHandle::Win32(w) = h.as_raw() {
+                        self.hwnd = w.hwnd.get();
+                        crate::tray::round_corners(w.hwnd.get());
+                        crate::tray::set_window_icons(w.hwnd.get());
+                        // Where it was last closed. Still hidden: eframe shows
+                        // the window once this first frame is drawn.
+                        if let Some(place) = &self.window_place {
+                            crate::window_place::apply(self.hwnd, place);
+                        }
                     }
                 }
             }

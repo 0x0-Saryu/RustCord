@@ -1,0 +1,75 @@
+# Builds RustCord for Android (ARM64 APK) and runs the workspace unit tests
+# on GitHub's machines. Every push gets the APK under the run's "Artifacts".
+name: Android build
+
+on:
+  push:
+    branches: [main, android]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Workspace unit tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install system libraries for host tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config cmake nasm \
+            libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libasound2-dev libdbus-1-dev libssl-dev libxdo-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test -p discord -p rencord -p voice -p rustcord
+
+  build-android:
+    name: Build Android APK (aarch64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake nasm pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and build-tools
+        run: |
+          sdkmanager --install "ndk;27.2.12479018" "platforms;android-34" "build-tools;34.0.0"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Install cargo-apk
+        run: cargo install cargo-apk --locked
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build Android APK
+        env:
+          RUSTCORD_REGISTRY_URL: ${{ secrets.RUSTCORD_REGISTRY_URL }}
+        run: cargo apk build --manifest-path apps/rustcord/Cargo.toml --release --target aarch64-linux-android
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rustcord-android-arm64
+          path: target/release/apk/*.apk

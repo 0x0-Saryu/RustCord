@@ -1103,7 +1103,7 @@ impl RustCord {
 
     /// Native file dialog (the composer's "+" button).
     pub fn pick_files(&mut self, channel: Id) {
-        if let Some(paths) = rfd::FileDialog::new().set_title(crate::i18n::tr("Upload a file")).pick_files() {
+        if let Some(paths) = crate::file_dialog::FileDialog::new().set_title(crate::i18n::tr("Upload a file")).pick_files() {
             self.add_upload_paths(channel, paths);
         }
     }

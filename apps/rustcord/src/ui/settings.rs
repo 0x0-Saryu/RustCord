@@ -1625,7 +1625,7 @@ impl RustCord {
 
     /// Pick a picture and make it your avatar.
     fn pick_avatar(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("Image", &["png", "jpg", "jpeg", "gif", "webp"]).pick_file() else { return };
+        let Some(path) = crate::file_dialog::FileDialog::new().add_filter("Image", &["png", "jpg", "jpeg", "gif", "webp"]).pick_file() else { return };
         let Ok(bytes) = std::fs::read(&path) else { return };
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
         let mime = match ext.as_str() {

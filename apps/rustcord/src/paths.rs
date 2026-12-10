@@ -13,6 +13,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+#[cfg(target_os = "android")]
+static ANDROID_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+#[cfg(target_os = "android")]
+pub fn set_android_data_dir(dir: PathBuf) {
+    let _ = ANDROID_DATA_DIR.set(dir);
+}
+
 fn project() -> Option<directories::ProjectDirs> {
     if cfg!(test) {
         return None;
@@ -26,6 +34,10 @@ fn project() -> Option<directories::ProjectDirs> {
 pub fn config_dir() -> Option<PathBuf> {
     static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
     DIR.get_or_init(|| {
+        #[cfg(target_os = "android")]
+        if !cfg!(test) {
+            return ANDROID_DATA_DIR.get().map(|d| d.join("config"));
+        }
         let config = project()?.config_dir().to_path_buf();
         Some(if std::env::var_os("RUSTCORD_KEEP_OTHERS").is_some() { test_window_config(&config) } else { config })
     })
@@ -72,6 +84,10 @@ fn copy_settings(from: &Path, to: &Path) -> std::io::Result<()> {
 /// `%LOCALAPPDATA%\RustCord\RustCord\cache` on Windows, `~/.cache/rustcord`
 /// on Linux, `~/Library/Caches/dev.RustCord.RustCord` on macOS.
 pub fn cache_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "android")]
+    if !cfg!(test) {
+        return ANDROID_DATA_DIR.get().map(|d| d.join("cache"));
+    }
     project().map(|d| d.cache_dir().to_path_buf())
 }
 

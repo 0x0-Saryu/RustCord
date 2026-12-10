@@ -9,9 +9,13 @@
 //! with its content replaced by the widget.
 
 use eframe::egui;
+#[cfg(not(target_os = "android"))]
 use std::sync::mpsc::{sync_channel, Receiver};
+#[cfg(not(target_os = "android"))]
 use wry::dpi::{PhysicalPosition, PhysicalSize};
+#[cfg(not(target_os = "android"))]
 use wry::raw_window_handle::HasWindowHandle;
+#[cfg(not(target_os = "android"))]
 use wry::{WebView, WebViewBuilder};
 
 /// Who serves the challenge (Discord's `captcha_service`).
@@ -62,11 +66,15 @@ impl Challenge {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 pub struct CaptchaView {
     view: WebView,
     answers: Receiver<String>,
     service: Service,
 }
+
+#[cfg(target_os = "android")]
+pub struct CaptchaView;
 
 fn https_host(value: &str) -> Option<String> {
     let url = url::Url::parse(value).ok()?;
@@ -80,6 +88,7 @@ fn allowed_navigation(value: &str) -> bool {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn bounds(rect: egui::Rect, pixels_per_point: f32) -> wry::Rect {
     wry::Rect {
         position: PhysicalPosition::new((rect.left() * pixels_per_point) as i32, (rect.top() * pixels_per_point) as i32).into(),
@@ -153,6 +162,7 @@ fn script(challenge: &Challenge, capability: &str) -> String {
     )
 }
 
+#[cfg(not(target_os = "android"))]
 impl CaptchaView {
     pub fn open(parent: &impl HasWindowHandle, challenge: &Challenge, rect: egui::Rect, pixels_per_point: f32) -> Result<Self, String> {
         #[cfg(target_os = "linux")]
@@ -204,6 +214,17 @@ impl CaptchaView {
     pub fn hide(&self) {
         let _ = self.view.set_visible(false);
     }
+}
+
+#[cfg(target_os = "android")]
+impl CaptchaView {
+    pub fn open<W>(_parent: &W, _challenge: &Challenge, _rect: egui::Rect, _pixels_per_point: f32) -> Result<Self, String> {
+        Err("Captcha webview is not supported on Android yet.".into())
+    }
+
+    pub fn answer(&self) -> Option<Result<String, String>> { None }
+    pub fn set_bounds(&self, _rect: egui::Rect, _pixels_per_point: f32) {}
+    pub fn hide(&self) {}
 }
 
 #[cfg(test)]

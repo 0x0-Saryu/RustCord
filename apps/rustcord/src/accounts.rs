@@ -15,6 +15,7 @@ use std::path::PathBuf;
 /// Discord's own limit on accounts to switch between.
 pub const MAX: usize = 5;
 
+#[cfg(not(target_os = "android"))]
 const SERVICE: &str = "RustCord";
 /// The one credential versions before account switching kept.
 const LEGACY_ENTRY: &str = "discord-token";
@@ -62,30 +63,30 @@ pub fn log_out_all() {
         let _ = rt.block_on(async { tokio::time::timeout(std::time::Duration::from_secs(10), http.logout()).await });
         match id {
             Some(id) => saved.forget(id),
-            None => {
-                if let Some(e) = entry(LEGACY_ENTRY) {
-                    let _ = e.delete_credential();
-                }
-            }
+            None => delete_legacy_token(),
         }
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn entry(name: &str) -> Option<keyring::Entry> {
     keyring::Entry::new(SERVICE, name).ok()
 }
 
+#[cfg(not(target_os = "android"))]
 fn entry_name(id: Id) -> String {
     format!("{LEGACY_ENTRY}:{id}")
 }
 
 /// The saved token of this account.
+#[cfg(not(target_os = "android"))]
 pub fn token(id: Id) -> Option<String> {
     entry(&entry_name(id))?.get_password().ok()
 }
 
 /// Keep this account's token for next time; false (and logged) when the OS
 /// credential store won't keep it.
+#[cfg(not(target_os = "android"))]
 fn store_token(id: Id, token: &str) -> bool {
     match entry(&entry_name(id)).ok_or(keyring::Error::NoEntry).and_then(|e| e.set_password(token)) {
         Ok(()) => true,
@@ -95,6 +96,75 @@ fn store_token(id: Id, token: &str) -> bool {
         }
     }
 }
+
+#[cfg(not(target_os = "android"))]
+fn legacy_token() -> Option<String> {
+    entry(LEGACY_ENTRY)?.get_password().ok()
+}
+
+#[cfg(not(target_os = "android"))]
+fn delete_token(id: Id) {
+    if let Some(e) = entry(&entry_name(id)) {
+        let _ = e.delete_credential();
+    }
+    // A single-login version's credential for the same account goes too.
+    if let Some(e) = entry(LEGACY_ENTRY) {
+        if e.get_password().ok().as_deref().and_then(token_user) == Some(id) {
+            let _ = e.delete_credential();
+        }
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn delete_legacy_token() {
+    if let Some(e) = entry(LEGACY_ENTRY) {
+        let _ = e.delete_credential();
+    }
+}
+
+#[cfg(target_os = "android")]
+fn token_file(id: Id) -> Option<PathBuf> {
+    config_folder(id).map(|d| d.join("token"))
+}
+
+/// The saved token of this account.
+#[cfg(target_os = "android")]
+pub fn token(id: Id) -> Option<String> {
+    let text = std::fs::read_to_string(token_file(id)?).ok()?;
+    let trimmed = text.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
+/// Keep this account's token in the app's private data directory on Android.
+#[cfg(target_os = "android")]
+fn store_token(id: Id, token: &str) -> bool {
+    let Some(path) = token_file(id) else { return false };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    match std::fs::write(&path, token) {
+        Ok(()) => true,
+        Err(e) => {
+            log::warn!("accounts: couldn't keep the login on disk: {e}");
+            false
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+fn legacy_token() -> Option<String> {
+    None
+}
+
+#[cfg(target_os = "android")]
+fn delete_token(id: Id) {
+    if let Some(path) = token_file(id) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+#[cfg(target_os = "android")]
+fn delete_legacy_token() {}
 
 /// How the log names a login: the first 8 hex digits of its SHA-256 (the
 /// login page names the logins it sees the same way). Tells two logins apart
@@ -128,7 +198,7 @@ impl Saved {
     /// (it is removed when the account logs out).
     fn adopt_legacy() -> Self {
         let mut saved = Self::default();
-        let Some(token) = entry(LEGACY_ENTRY).and_then(|e| e.get_password().ok()) else { return saved };
+        let Some(token) = legacy_token() else { return saved };
         let Some(id) = token_user(&token) else {
             log::warn!("accounts: the saved login isn't in a known form; log in again");
             return saved;
@@ -201,7 +271,7 @@ impl Saved {
     /// Every saved account, plus a single-login version's login if one is left.
     fn all_logins(&self) -> Vec<(Option<Id>, String)> {
         let mut out: Vec<(Option<Id>, String)> = self.list.iter().filter_map(|a| token(a.id).map(|t| (Some(a.id), t))).collect();
-        if let Some(t) = entry(LEGACY_ENTRY).and_then(|e| e.get_password().ok()) {
+        if let Some(t) = legacy_token() {
             out.push((None, t));
         }
         out
@@ -209,15 +279,7 @@ impl Saved {
 
     /// Forget an account: its login, and everything kept for it here.
     pub fn forget(&mut self, id: Id) {
-        if let Some(e) = entry(&entry_name(id)) {
-            let _ = e.delete_credential();
-        }
-        // A single-login version's credential for the same account goes too.
-        if let Some(e) = entry(LEGACY_ENTRY) {
-            if e.get_password().ok().as_deref().and_then(token_user) == Some(id) {
-                let _ = e.delete_credential();
-            }
-        }
+        delete_token(id);
         if let Some(dir) = config_folder(id) {
             crate::cache::remove_tree(&dir);
         }

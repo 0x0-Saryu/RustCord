@@ -17,6 +17,7 @@ pub enum Clip {
 
 /// The clipboard's contents, files and pictures first (Discord uploads
 /// those rather than pasting any text that came with them).
+#[cfg(not(target_os = "android"))]
 pub fn read() -> Option<Clip> {
     let mut cb = arboard::Clipboard::new().ok()?;
     if let Ok(files) = cb.get().file_list() {
@@ -30,6 +31,11 @@ pub fn read() -> Option<Clip> {
         }
     }
     cb.get_text().ok().filter(|t| !t.is_empty()).map(|t| Clip::Text(t.replace("\r\n", "\n")))
+}
+
+#[cfg(target_os = "android")]
+pub fn read() -> Option<Clip> {
+    None
 }
 
 /// Just the attachments (files / a picture), or None for text or nothing.

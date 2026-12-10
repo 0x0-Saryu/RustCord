@@ -12,12 +12,20 @@
 
 use discord::model::Id;
 use eframe::egui;
+#[cfg(not(target_os = "android"))]
 use std::borrow::Cow;
+#[cfg(not(target_os = "android"))]
 use std::sync::mpsc::{sync_channel, Receiver};
+#[cfg(not(target_os = "android"))]
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(target_os = "android"))]
+use std::time::Instant;
+#[cfg(not(target_os = "android"))]
 use wry::dpi::{PhysicalPosition, PhysicalSize};
+#[cfg(not(target_os = "android"))]
 use wry::raw_window_handle::HasWindowHandle;
+#[cfg(not(target_os = "android"))]
 use wry::{WebContext, WebView, WebViewBuilder};
 
 /// The wrapper page's origin (wry serves `rustcord://localhost` there).
@@ -38,6 +46,7 @@ pub enum Event {
     Open(String),
 }
 
+#[cfg(not(target_os = "android"))]
 pub struct EmbedView {
     view: WebView,
     _context: Box<WebContext>,
@@ -55,6 +64,12 @@ pub struct EmbedView {
     visible: bool,
     /// Last bounds + visible region applied (to skip no-op updates).
     placed: Option<([i32; 4], Option<[i32; 4]>)>,
+}
+
+#[cfg(target_os = "android")]
+pub struct EmbedView {
+    pub playing: Option<(Key, Id)>,
+    pub fullscreen: bool,
 }
 
 fn esc(s: &str) -> String {
@@ -110,6 +125,7 @@ fn is_wrapper(url: &str) -> bool {
     })
 }
 
+#[cfg(not(target_os = "android"))]
 impl EmbedView {
     /// A hidden webview showing `html`, at `b` (physical pixels).
     fn create(parent: &impl HasWindowHandle, html: String, bg: egui::Color32, b: [i32; 4]) -> Result<Self, String> {
@@ -291,6 +307,29 @@ impl EmbedView {
 
     #[cfg(not(windows))]
     fn set_region(&self, _region: Option<[i32; 4]>) {}
+}
+
+#[cfg(target_os = "android")]
+impl EmbedView {
+    pub fn warm<W>(_parent: &W) -> Result<Self, String> {
+        Err("Embedded players are not supported on Android yet.".into())
+    }
+
+    pub fn open<W>(_parent: &W, _key: Key, _channel: Id, _src: &str, _bg: egui::Color32, _rect: egui::Rect, _ppp: f32) -> Result<Self, String> {
+        Err("Embedded players are not supported on Android yet.".into())
+    }
+
+    pub fn play(&mut self, _key: Key, _channel: Id, _src: &str, _bg: egui::Color32) -> Result<(), String> {
+        Err("Embedded players are not supported on Android yet.".into())
+    }
+
+    pub fn stop(&mut self) {}
+    pub fn idle(&self) -> Option<Duration> { None }
+    pub fn poll(&mut self) -> Vec<Event> { Vec::new() }
+    pub fn hide(&mut self) {}
+    pub fn in_view(rect: egui::Rect, clip: egui::Rect) -> bool { rect.intersects(clip) }
+    pub fn misplaced(&self, _rect: egui::Rect, _clip: egui::Rect, _ppp: f32) -> bool { false }
+    pub fn place(&mut self, _rect: egui::Rect, _clip: egui::Rect, _ppp: f32) {}
 }
 
 /// The iframe address for an embed's video, with the provider's parameters

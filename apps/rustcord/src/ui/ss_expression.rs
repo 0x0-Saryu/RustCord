@@ -696,7 +696,7 @@ fn sticker_fields(ui: &mut Ui, t: &Theme, form: &mut StickerForm) {
 
 /// "Browse": pick the sticker file (after the frame: the file dialog blocks).
 fn pick_sticker(app: &mut RustCord, g: Id) {
-    let Some(path) = rfd::FileDialog::new().set_title(tr("Upload Sticker")).add_filter(tr("Stickers"), &["png", "apng", "gif"]).pick_file() else {
+    let Some(path) = crate::file_dialog::FileDialog::new().set_title(tr("Upload Sticker")).add_filter(tr("Stickers"), &["png", "apng", "gif"]).pick_file() else {
         return;
     };
     match Upload::read(&path, STICKER_MAX_BYTES, sticker_kind, "Stickers must be PNG, APNG or GIF files.") {
