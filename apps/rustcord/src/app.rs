@@ -39,6 +39,8 @@ pub struct LoginState {
     pub open_error: Option<String>,
     /// Where the login page goes: under the title bar and the notice bar.
     pub webview_rect: Option<egui::Rect>,
+    /// Fallback token input when the embedded login webview is unavailable.
+    pub token_input: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
