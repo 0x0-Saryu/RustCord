@@ -79,7 +79,7 @@ jobs:
             -alias rustcord \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=RustCord,O=RustCord,C=US"
-          cargo apk build --manifest-path apps/rustcord/Cargo.toml --release --target aarch64-linux-android
+          cargo apk build --lib --manifest-path apps/rustcord/Cargo.toml --release --target aarch64-linux-android
 
       - uses: actions/upload-artifact@v7
         with:
