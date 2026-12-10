@@ -69,9 +69,21 @@ jobs:
       - name: Build Android APK
         env:
           RUSTCORD_REGISTRY_URL: ${{ secrets.RUSTCORD_REGISTRY_URL }}
-        run: cargo apk build --manifest-path apps/rustcord/Cargo.toml --release --target aarch64-linux-android
+          CARGO_APK_RELEASE_KEYSTORE: ${{ runner.temp }}/rustcord.keystore
+          CARGO_APK_RELEASE_KEYSTORE_PASSWORD: android
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$CARGO_APK_RELEASE_KEYSTORE" \
+            -storepass "$CARGO_APK_RELEASE_KEYSTORE_PASSWORD" \
+            -keypass "$CARGO_APK_RELEASE_KEYSTORE_PASSWORD" \
+            -alias rustcord \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=RustCord,O=RustCord,C=US"
+          cargo apk build --manifest-path apps/rustcord/Cargo.toml --release --target aarch64-linux-android
 
       - uses: actions/upload-artifact@v7
         with:
           name: rustcord-android-arm64
-          path: target/release/apk/*.apk
+          path: |
+            target/release/apk/*.apk
+            target/*/release/apk/*.apk
